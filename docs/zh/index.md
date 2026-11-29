@@ -2,7 +2,6 @@
 title: PyTorch World
 titleTemplate: false
 pageClass: tw-home
-sidebar: false
 aside: false
 outline: false
 prev: false
@@ -86,6 +85,26 @@ uv add torch_world
     [:octicons-arrow-right-24: API 参考](api/index.md)
 
 </div>
+
+## 三十秒上手 {#thirty-seconds}
+
+```python
+from torch_world.envs import PointMass
+from torch_world.models import LeWM
+from torch_world.nn import CLSEncoder
+from torch_world.planning import CEM
+
+model = LeWM(CLSEncoder(img_size=32, patch_size=8, embed_dim=64), action_dim=2, embed_dim=64)
+episodes = PointMass(batch_size=64).collect(4)                 # pixels (64, 4, 3, 32, 32), actions (64, 4, 2)
+loss = model(episodes["pixels"], episodes["actions"])["loss"]  # prediction + SIGReg
+
+model.eval()
+z, goal = model.encode(episodes["pixels"][:, :1]), model.encode(episodes["pixels"][:, -1:])[:, 0]
+actions = CEM(horizon=5, action_dim=2)(model, z, goal)         # (64, 5, 2)
+```
+
+这段代码在 point mass 环境上训练 LeWM（一个 JEPA 世界模型），并朝目标图像进行规划。阅读[快速开始](getting-started/quickstart.md)了解每一行的作用，或打开[入门 notebook](examples/intro.ipynb)。
+
 
 ## 环境 {#environments}
 
@@ -178,23 +197,3 @@ pytorch-world 以开放的方式开发。感谢每一位贡献代码、模型、
 [参与贡献 :octicons-arrow-right-24:](contributing.md)
 
 </div>
-
-
-## 三十秒上手 {#thirty-seconds}
-
-```python
-from torch_world.envs import PointMass
-from torch_world.models import LeWM
-from torch_world.nn import CLSEncoder
-from torch_world.planning import CEM
-
-model = LeWM(CLSEncoder(img_size=32, patch_size=8, embed_dim=64), action_dim=2, embed_dim=64)
-episodes = PointMass(batch_size=64).collect(4)                 # pixels (64, 4, 3, 32, 32), actions (64, 4, 2)
-loss = model(episodes["pixels"], episodes["actions"])["loss"]  # prediction + SIGReg
-
-model.eval()
-z, goal = model.encode(episodes["pixels"][:, :1]), model.encode(episodes["pixels"][:, -1:])[:, 0]
-actions = CEM(horizon=5, action_dim=2)(model, z, goal)         # (64, 5, 2)
-```
-
-这段代码在 point mass 环境上训练 LeWM（一个 JEPA 世界模型），并朝目标图像进行规划。阅读[快速开始](getting-started/quickstart.md)了解每一行的作用，或打开[入门 notebook](examples/intro.ipynb)。

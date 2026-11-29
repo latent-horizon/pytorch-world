@@ -2,6 +2,7 @@
 import DefaultTheme from 'vitepress/theme'
 import { useData, useRoute } from 'vitepress'
 import { nextTick, onMounted, watch } from 'vue'
+import Breadcrumbs from './Breadcrumbs.vue'
 import Footer from './Footer.vue'
 import { translate } from '../i18n'
 import { initContributors } from './contributors.js'
@@ -12,7 +13,17 @@ const route = useRoute()
 const repo = 'https://github.com/latent-horizon/pytorch-world'
 
 // The contributors are plain markup; enhance them after every navigation.
-const enhance = () => nextTick(initContributors)
+function revealActiveSidebarLink() {
+  if (!window.matchMedia('(min-width: 960px)').matches) return
+  const link = document.querySelector('.VPSidebar .VPSidebarItem.is-active > .item > .link')
+  link?.scrollIntoView({ block: 'nearest' })
+}
+
+const enhance = () =>
+  nextTick(() => {
+    initContributors()
+    revealActiveSidebarLink()
+  })
 onMounted(enhance)
 watch(() => route.path, enhance)
 </script>
@@ -20,6 +31,7 @@ watch(() => route.path, enhance)
 <template>
   <DefaultTheme.Layout>
     <template #doc-before>
+      <Breadcrumbs />
       <div v-if="frontmatter.notebook" class="tw-notebook">
         <a class="tw-notebook__button" :href="`${repo}/blob/main/${frontmatter.notebook}`" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" aria-hidden="true">

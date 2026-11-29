@@ -1,12 +1,24 @@
 # Conceitos
 
-## O que é um world model {#what-a-world-model-is}
+<div class="tw-lead">
+
+As ideias por trás do `torch_world`: o que é um world model, como as famílias de modelos se diferenciam e as classes e convenções que todo modelo compartilha.
+
+</div>
+
+## A ideia {#the-idea}
+
+### O que é um world model {#what-a-world-model-is}
 
 Um **world model** é um modelo aprendido de como um environment muda. Um agent age, suas actions mudam um **state** oculto do mundo, e ele recebe **observations** parciais desse state. Um world model captura esse ciclo: a partir do que foi observado e de uma action, ele prevê o que vem a seguir. Um agent capaz de prever as consequências de suas actions pode ensaiá-las antes de executá-las: pode planejar, aprender um comportamento dentro da própria imaginação ou simular eventos raros em vez de esperar por eles.
 
+::: info Um pouco de história
+
 A ideia é antiga. Kenneth Craik sugeriu em 1943 que mentes raciocinam com "modelos em pequena escala" da realidade, Schmidhuber treinou redes recorrentes para prever suas próprias entradas futuras em 1990, e *World Models* (2018), de Ha e Schmidhuber, treinou agents dentro de um sonho criado por eles mesmos. Desde então, a área se dividiu em torno de duas perguntas: **o que o modelo produz como saída** e **o que ele é treinado para prever**.
 
-## O que um world model produz {#what-a-world-model-outputs}
+:::
+
+### O que um world model produz {#what-a-world-model-outputs}
 
 Consumidores diferentes precisam de projeções diferentes do mesmo ciclo agent–mundo. A [taxonomia funcional](https://www.worldlabs.ai/blog/taxonomy-of-world-models) da World Labs classifica world models pela saída:
 
@@ -20,7 +32,7 @@ Os tipos compartilham o que precisam saber sobre geometria, física e dinâmica,
 
 `torch_world` trata de **planners**: todo world model aqui existe para escolher actions. Internamente, cada um ainda renderiza ou simula à sua maneira, e as famílias diferem no que preveem.
 
-## O que um world model prevê {#what-a-world-model-predicts}
+### O que um world model prevê {#what-a-world-model-predicts}
 
 | abordagem | prevê | treinado por | em `torch_world` | em outros lugares |
 |---|---|---|---|---|
@@ -33,7 +45,9 @@ Prever pixels obriga o modelo a dar conta de tudo no frame, inclusive textura e 
 
 As famílias também incluem **representation learners** que não são world models por si só, como I-JEPA, V-JEPA, LeJEPA e [DINOv2](../models/dino/dinov2.md). Eles pré-treinam os encoders sobre os quais os world models são construídos: DINO-WM planeja sobre features congeladas do DINOv2.
 
-## Preveja representações, não pixels {#predict-representations-not-pixels}
+## Latent world models {#latent-world-models}
+
+### Preveja representações, não pixels {#predict-representations-not-pixels}
 
 A abordagem latent é a família mais antiga em `torch_world`. Uma **joint-embedding predictive architecture** (JEPA) codifica um *context* e um *target* e treina um predictor para mapear o embedding do context no do target. Ela nunca reconstrói pixels, então a capacidade vai para o que é previsível, e não para textura e ruído.
 
@@ -47,7 +61,7 @@ A parte difícil é o collapse: um embedding constante prevê a si mesmo perfeit
 | contrastive | [InfoNCE](../api/losses.md) afasta pares que não correspondem | VL-JEPA |
 | reward e value | o latent precisa prever reward e value, o que uma constante não consegue | TD-MPC2 |
 
-## De JEPA a world model {#from-jepa-to-world-model}
+### De JEPA a world model {#from-jepa-to-world-model}
 
 Quando o context é o presente e o target é o futuro, e o predictor também lê a action tomada, a JEPA se torna um **latent world model**: ela imagina a consequência de uma action no embedding space. O planning então busca as actions cujo resultado imaginado fica mais próximo do embedding de um goal.
 
@@ -103,7 +117,7 @@ Quando o context é o presente e o target é o futuro, e o predictor também lê
 <figcaption>Codifique o presente, imagine o futuro uma action de cada vez e planeje buscando as actions cujo resultado imaginado fica mais próximo do goal.</figcaption>
 </figure>
 
-## Três formas de escolher actions {#three-ways-to-choose-actions}
+### Três formas de escolher actions {#three-ways-to-choose-actions}
 
 Todo world model aqui imagina com o mesmo `rollout`; eles diferem no critério contra o qual o futuro imaginado é avaliado e na origem das actions candidatas.
 
@@ -113,7 +127,9 @@ Todo world model aqui imagina com o mesmo `rollout`; eles diferem no critério c
 | reward com [`MPPI`](../guides/planning.md#mppi-planning-for-reward) | rewards imaginados mais um value aprendido no horizonte | uma gaussiana e o policy prior | TD-MPC2 |
 | policy sampling com `WAMPlanner` | a própria dinâmica do modelo, em direção ao goal | a action head do modelo (`sample_actions`) | DreamZero (closed loop com `DreamZeroPolicy`), LeWAM |
 
-## Classes base {#two-base-classes}
+## No código {#in-the-code}
+
+### Classes base {#two-base-classes}
 
 Todo modelo é subclasse de uma de três classes em [`torch_world.models`](../api/models.md).
 
@@ -123,7 +139,9 @@ Todo modelo é subclasse de uma de três classes em [`torch_world.models`](../ap
 | `WorldModel` | `encode`, `predict(z, actions)`, `forward` | `rollout`, `cost`, planning com [`CEM`](../guides/planning.md) |
 | `WorldActionModel` | um `WorldModel`, mais `sample_actions`, `predict_future` e `imagine` | planning com `WAMPlanner`; `decode` quando os latents têm um decoder |
 
-## Convenções {#conventions}
+### Convenções {#conventions}
+
+<div class="tw-conventions">
 
 **Dicts de loss.** `forward` retorna um dict com um `"loss"` escalar para o backpropagation, além de seus componentes nomeados (`"pred_loss"`, `"sigreg_loss"`, ...) para logging.
 
@@ -136,6 +154,8 @@ Todo modelo é subclasse de uma de três classes em [`torch_world.models`](../ap
 **Masks são tensors de índices.** Uma mask é um tensor `(B, K)` de índices de tokens a *manter*, e uma estratégia de masking retorna listas delas, uma por block. [`apply_masks`](../api/masks.md) as coleta e empilha múltiplas masks na dim do batch.
 
 **Vídeos são channels-first.** `VisionTransformer` recebe imagens `(B, C, H, W)` ou vídeos `(B, C, T, H, W)`; episodes vindos dos environments são `(B, T, C, H, W)`, então transponha as dims 1 e 2 antes de um video encoder.
+
+</div>
 
 ## Leitura complementar {#further-reading}
 

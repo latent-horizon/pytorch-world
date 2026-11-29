@@ -1,12 +1,24 @@
 # Conceptos
 
-## Qué es un modelo del mundo {#what-a-world-model-is}
+<div class="tw-lead">
+
+Las ideas detrás de `torch_world`: qué es un modelo del mundo, en qué se diferencian las familias de modelos y las clases y convenciones que comparten todos los modelos.
+
+</div>
+
+## La idea {#the-idea}
+
+### Qué es un modelo del mundo {#what-a-world-model-is}
 
 Un **modelo del mundo** es un modelo aprendido de cómo cambia un entorno. Un agente actúa, sus acciones cambian un **estado** oculto del mundo y recibe **observaciones** parciales de ese estado. Un modelo del mundo captura este ciclo: a partir de lo observado y de una acción, predice lo que viene después. Un agente capaz de predecir las consecuencias de sus acciones puede ensayarlas antes de ejecutarlas: puede planificar, aprender un comportamiento dentro de su propia imaginación o simular eventos raros en lugar de esperar a que ocurran.
 
+::: info Un poco de historia
+
 La idea es antigua. Kenneth Craik propuso en 1943 que la mente razona con "modelos a pequeña escala" de la realidad, Schmidhuber entrenó en 1990 redes recurrentes para predecir sus propias entradas futuras, y *World Models* (2018) de Ha y Schmidhuber entrenó agentes dentro de un sueño creado por ellos mismos. Desde entonces el campo se ha dividido en torno a dos preguntas: **qué produce el modelo** y **qué se le entrena a predecir**.
 
-## Qué produce un modelo del mundo {#what-a-world-model-outputs}
+:::
+
+### Qué produce un modelo del mundo {#what-a-world-model-outputs}
 
 Distintos consumidores necesitan distintas proyecciones del mismo ciclo agente–mundo. La [taxonomía funcional](https://www.worldlabs.ai/blog/taxonomy-of-world-models) de World Labs clasifica los modelos del mundo según lo que producen:
 
@@ -20,7 +32,7 @@ Los tipos comparten lo que deben saber sobre geometría, física y dinámica, y 
 
 `torch_world` trata de **planificadores**: cada modelo del mundo aquí existe para elegir acciones. Internamente, cada uno sigue renderizando o simulando a su manera, y las familias difieren en lo que predicen.
 
-## Qué predice un modelo del mundo {#what-a-world-model-predicts}
+### Qué predice un modelo del mundo {#what-a-world-model-predicts}
 
 | enfoque | predice | se entrena con | en `torch_world` | en otros lugares |
 |---|---|---|---|---|
@@ -33,7 +45,9 @@ Predecir píxeles obliga al modelo a dar cuenta de todo lo que hay en el fotogra
 
 Las familias también incluyen **aprendices de representaciones** que no son modelos del mundo por sí mismos, como I-JEPA, V-JEPA, LeJEPA y [DINOv2](../models/dino/dinov2.md). Preentrenan los encoders sobre los que se construyen los modelos del mundo: DINO-WM planifica sobre features congeladas de DINOv2.
 
-## Predecir representaciones, no píxeles {#predict-representations-not-pixels}
+## Modelos del mundo latentes {#latent-world-models}
+
+### Predecir representaciones, no píxeles {#predict-representations-not-pixels}
 
 El enfoque latente es la familia más antigua de `torch_world`. Una **joint-embedding predictive architecture** (JEPA) codifica un *contexto* y un *objetivo* y entrena un predictor para transformar el embedding del contexto en el del objetivo. Nunca reconstruye píxeles, así que la capacidad se dedica a lo que es predecible y no a texturas ni ruido.
 
@@ -47,7 +61,7 @@ La dificultad es el colapso: un embedding constante se predice a sí mismo a la 
 | contrastivo | [InfoNCE](../api/losses.md) separa los pares que no coinciden | VL-JEPA |
 | recompensa y valor | el latente debe predecir la recompensa y el valor, algo que una constante no puede hacer | TD-MPC2 |
 
-## De JEPA a modelo del mundo {#from-jepa-to-world-model}
+### De JEPA a modelo del mundo {#from-jepa-to-world-model}
 
 Cuando el contexto es el presente y el objetivo es el futuro, y el predictor también lee la acción tomada, la JEPA se convierte en un **modelo del mundo latente**: imagina la consecuencia de una acción en el espacio de embeddings. La planificación busca entonces las acciones cuyo resultado imaginado queda más cerca del embedding de un objetivo.
 
@@ -103,7 +117,7 @@ Cuando el contexto es el presente y el objetivo es el futuro, y el predictor tam
 <figcaption>Codifica el presente, imagina el futuro acción a acción y planifica buscando las acciones cuyo resultado imaginado queda más cerca del objetivo.</figcaption>
 </figure>
 
-## Tres formas de elegir acciones {#three-ways-to-choose-actions}
+### Tres formas de elegir acciones {#three-ways-to-choose-actions}
 
 Todos los modelos del mundo de aquí imaginan con el mismo `rollout`; se diferencian en contra qué se puntúa el futuro imaginado y de dónde salen las acciones candidatas.
 
@@ -113,7 +127,9 @@ Todos los modelos del mundo de aquí imaginan con el mismo `rollout`; se diferen
 | recompensa con [`MPPI`](../guides/planning.md#mppi-planning-for-reward) | recompensas imaginadas más un valor aprendido en el horizonte | una gaussiana y el prior de la política | TD-MPC2 |
 | muestreo de la política con `WAMPlanner` | la propia dinámica del modelo, hacia el objetivo | la cabeza de acciones del modelo (`sample_actions`) | DreamZero (en lazo cerrado con `DreamZeroPolicy`), LeWAM |
 
-## Clases base {#two-base-classes}
+## En el código {#in-the-code}
+
+### Clases base {#two-base-classes}
 
 Todos los modelos heredan de una de las tres clases de [`torch_world.models`](../api/models.md).
 
@@ -123,7 +139,9 @@ Todos los modelos heredan de una de las tres clases de [`torch_world.models`](..
 | `WorldModel` | `encode`, `predict(z, actions)`, `forward` | `rollout`, `cost`, planificación con [`CEM`](../guides/planning.md) |
 | `WorldActionModel` | un `WorldModel`, más `sample_actions`, `predict_future` e `imagine` | planificación con `WAMPlanner`; `decode` cuando los latentes tienen un decoder |
 
-## Convenciones {#conventions}
+### Convenciones {#conventions}
+
+<div class="tw-conventions">
 
 **Dicts de pérdida.** `forward` devuelve un dict con un `"loss"` escalar para hacer backpropagation, más sus componentes con nombre (`"pred_loss"`, `"sigreg_loss"`, ...) para logging.
 
@@ -136,6 +154,8 @@ Todos los modelos heredan de una de las tres clases de [`torch_world.models`](..
 **Las máscaras son tensores de índices.** Una máscara es un tensor `(B, K)` de índices de tokens que se *conservan*, y una estrategia de enmascarado devuelve listas de ellas, una por bloque. [`apply_masks`](../api/masks.md) los recoge y apila varias máscaras en la dim del lote.
 
 **Los vídeos van con los canales primero.** `VisionTransformer` recibe imágenes `(B, C, H, W)` o vídeos `(B, C, T, H, W)`; los episodios de los entornos son `(B, T, C, H, W)`, así que transpón las dims 1 y 2 antes de pasarlos a un encoder de vídeo.
+
+</div>
 
 ## Lecturas adicionales {#further-reading}
 

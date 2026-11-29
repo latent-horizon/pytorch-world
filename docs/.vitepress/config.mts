@@ -13,20 +13,19 @@ function site(key: string) {
   const t = (text: string) => translate(key, text)
   const l = (link: string) => prefix + link
   const page = (text: string, link: string): Item => ({ text: t(text), link })
-  const group = (text: string, items: Item[], collapsed?: boolean): Item => ({ text: t(text), items, collapsed })
+  const group = (text: string, items: Item[], collapsed = true): Item => ({ text: t(text), items, collapsed })
   const envs = (dir: string, names: string[]): Item[] =>
     names.map((name) => page(name, l(`/examples/envs/${dir}/${name.toLowerCase()}_v0`)))
 
   const gettingStarted: Item[] = [
-    group('Get started', [
-      page('Installation', l('/getting-started/installation')),
-      page('Quick start', l('/getting-started/quickstart')),
-      page('Concepts', l('/getting-started/concepts'))
-    ])
+    page('Overview', l('/')),
+    page('Installation', l('/getting-started/installation')),
+    page('Quick start', l('/getting-started/quickstart')),
+    page('Concepts', l('/getting-started/concepts'))
   ]
 
   const guides: Item[] = [
-    group('Guides', [page('Overview', l('/guides/'))]),
+    page('Overview', l('/guides/')),
     group('Bring your own', [
       page('Model', l('/guides/custom-model')),
       page('Environment', l('/guides/custom-environment')),
@@ -50,7 +49,7 @@ function site(key: string) {
   ]
 
   const models: Item[] = [
-    group('Models', [page('Overview', l('/models/'))]),
+    page('Overview', l('/models/')),
     group('JEPA', [
       page('Overview', l('/models/jepa/')),
       group('Action', [
@@ -89,7 +88,7 @@ function site(key: string) {
   ]
 
   const environments: Item[] = [
-    group('Environments', [page('Overview', l('/environments/'))]),
+    page('Overview', l('/environments/')),
     group('Planning puzzles', envs('puzzles', ['Checkpoints', 'IceMaze', 'KeyDoor', 'Maze', 'Sokoban'])),
     group(
       'Control',
@@ -121,20 +120,16 @@ function site(key: string) {
   ]
 
   const datasets: Item[] = [
-    group('Datasets', [
-      page('Overview', l('/datasets/')),
-      page('Trajectories', l('/datasets/trajectories')),
-      page('MedMNIST', l('/datasets/medmnist')),
-      page('Medical VQA', l('/datasets/medical-vqa'))
-    ])
+    page('Overview', l('/datasets/')),
+    page('Trajectories', l('/datasets/trajectories')),
+    page('MedMNIST', l('/datasets/medmnist')),
+    page('Medical VQA', l('/datasets/medical-vqa'))
   ]
 
   const notebooks: Item[] = [
-    group('Notebooks', [
-      page('Quick start', l('/examples/quickstart')),
-      page('Tour', l('/examples/intro')),
-      page('Custom model', l('/examples/custom_model'))
-    ]),
+    page('Quick start', l('/examples/quickstart')),
+    page('Tour', l('/examples/intro')),
+    page('Custom model', l('/examples/custom_model')),
     group('Comparisons', [
       page('Main benchmark', l('/examples/comparisons/main_benchmark')),
       page('Frozen vs end-to-end encoders', l('/examples/comparisons/frozen_vs_end_to_end')),
@@ -179,9 +174,7 @@ function site(key: string) {
   ]
 
   const modules = ['nn', 'masks', 'losses', 'models', 'planning', 'safety', 'envs', 'datasets', 'evaluation', 'metrics', 'utils', 'plots', 'hub']
-  const api: Item[] = [
-    group('API', [page('Overview', l('/api/')), ...modules.map((m) => page(`torch_world.${m}`, l(`/api/${m}`)))])
-  ]
+  const api: Item[] = [page('Overview', l('/api/')), ...modules.map((m) => page(`torch_world.${m}`, l(`/api/${m}`)))]
 
   const nav: DefaultTheme.NavItem[] = [
     { text: t('Get started'), link: l('/getting-started/installation'), activeMatch: `^${prefix}/getting-started/` },
@@ -204,18 +197,16 @@ function site(key: string) {
     }
   ]
 
-  // The longer prefix wins a tie in depth, so the one environment notebook listed under Notebooks comes first.
-  const sidebar: DefaultTheme.SidebarMulti = {
-    [l('/examples/envs/custom_model_three_envs')]: notebooks,
-    [l('/getting-started/')]: gettingStarted,
-    [l('/guides/')]: guides,
-    [l('/models/')]: models,
-    [l('/environments/')]: environments,
-    [l('/examples/envs/')]: environments,
-    [l('/datasets/')]: datasets,
-    [l('/examples/')]: notebooks,
-    [l('/api/')]: api
-  }
+  const sidebar: Item[] = [
+    group('Get started', gettingStarted, false),
+    group('Guides', guides),
+    group('Models', models),
+    group('Environments', environments),
+    group('Datasets', datasets),
+    group('Notebooks', notebooks),
+    group('API', api),
+    group('Project', [page('Contributing', l('/contributing')), page('Changelog', l('/changelog'))], false)
+  ]
   return { nav, sidebar }
 }
 
