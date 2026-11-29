@@ -54,6 +54,7 @@ export const LOCALES: Record<string, Locale> = {
       'Powered by': 'Desenvolvido por',
       'View on GitHub': 'Ver no GitHub',
       'Download notebook': 'Baixar notebook',
+      Home: 'Início',
       tagline:
         'World models para PyTorch. Layers, objectives, planners e environments compartilhados, para que cada modelo seja compacto e fácil de comparar.',
     },
@@ -127,6 +128,7 @@ export const LOCALES: Record<string, Locale> = {
       'Powered by': 'Impulsado por',
       'View on GitHub': 'Ver en GitHub',
       'Download notebook': 'Descargar notebook',
+      Home: 'Inicio',
       tagline:
         'Modelos del mundo para PyTorch. Capas, objetivos, planificadores y entornos compartidos, para que cada modelo sea breve y fácil de comparar.',
     },
@@ -200,6 +202,7 @@ export const LOCALES: Record<string, Locale> = {
       'Powered by': '技术支持',
       'View on GitHub': '在 GitHub 上查看',
       'Download notebook': '下载 notebook',
+      Home: '首页',
       tagline: '面向 PyTorch 的世界模型。共享的网络层、目标函数、规划器和环境，让每个模型都简短且易于比较。',
     },
     theme: {
@@ -272,6 +275,7 @@ export const LOCALES: Record<string, Locale> = {
       'Powered by': 'Powered by',
       'View on GitHub': 'GitHub で見る',
       'Download notebook': 'ノートブックをダウンロード',
+      Home: 'ホーム',
       tagline:
         'PyTorch のための世界モデル。レイヤー、目的関数、プランナー、環境を共有し、どのモデルも短く比較しやすくします。',
     },

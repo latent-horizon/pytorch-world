@@ -2,6 +2,7 @@
 import DefaultTheme from 'vitepress/theme'
 import { useData, useRoute } from 'vitepress'
 import { nextTick, onMounted, watch } from 'vue'
+import Breadcrumbs from './Breadcrumbs.vue'
 import Footer from './Footer.vue'
 import { translate } from '../i18n'
 import { initContributors } from './contributors.js'
@@ -20,6 +21,7 @@ watch(() => route.path, enhance)
 <template>
   <DefaultTheme.Layout>
     <template #doc-before>
+      <Breadcrumbs />
       <div v-if="frontmatter.notebook" class="tw-notebook">
         <a class="tw-notebook__button" :href="`${repo}/blob/main/${frontmatter.notebook}`" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" aria-hidden="true">
