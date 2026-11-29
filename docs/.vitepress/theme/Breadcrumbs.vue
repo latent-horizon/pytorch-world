@@ -8,7 +8,8 @@ import { translate } from '../i18n'
 const { page, localeIndex } = useData()
 const { sidebar } = useSidebar()
 
-const home = computed(() => withBase(localeIndex.value === 'root' ? '/' : `/${localeIndex.value}/`))
+const localeRoot = computed(() => (localeIndex.value === 'root' ? '/' : `/${localeIndex.value}/`))
+const home = computed(() => withBase(localeRoot.value))
 
 function pageLink(relativePath: string): string {
   return '/' + relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
@@ -23,7 +24,10 @@ function findTrail(items: DefaultTheme.SidebarItem[], link: string): string[] | 
   return null
 }
 
-const trail = computed(() => findTrail(sidebar.value, pageLink(page.value.relativePath)))
+const trail = computed(() => {
+  const link = pageLink(page.value.relativePath)
+  return link === localeRoot.value ? null : findTrail(sidebar.value, link)
+})
 </script>
 
 <template>

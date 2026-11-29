@@ -2,7 +2,6 @@
 title: PyTorch World
 titleTemplate: false
 pageClass: tw-home
-sidebar: false
 aside: false
 outline: false
 prev: false
@@ -86,6 +85,26 @@ uv add torch_world
     [:octicons-arrow-right-24: Referencia de la API](api/index.md)
 
 </div>
+
+## Treinta segundos {#thirty-seconds}
+
+```python
+from torch_world.envs import PointMass
+from torch_world.models import LeWM
+from torch_world.nn import CLSEncoder
+from torch_world.planning import CEM
+
+model = LeWM(CLSEncoder(img_size=32, patch_size=8, embed_dim=64), action_dim=2, embed_dim=64)
+episodes = PointMass(batch_size=64).collect(4)                 # pixels (64, 4, 3, 32, 32), actions (64, 4, 2)
+loss = model(episodes["pixels"], episodes["actions"])["loss"]  # prediction + SIGReg
+
+model.eval()
+z, goal = model.encode(episodes["pixels"][:, :1]), model.encode(episodes["pixels"][:, -1:])[:, 0]
+actions = CEM(horizon=5, action_dim=2)(model, z, goal)         # (64, 5, 2)
+```
+
+Esto entrena LeWM, un world model JEPA, sobre un point mass y planifica hacia una imagen objetivo. Lee el [inicio rápido](getting-started/quickstart.md) para saber qué hace cada línea, o abre el [notebook de introducción](examples/intro.ipynb).
+
 
 ## Entornos {#environments}
 
@@ -178,23 +197,3 @@ pytorch-world se construye en abierto. Gracias a todas las personas que aportan 
 [Cómo contribuir :octicons-arrow-right-24:](contributing.md)
 
 </div>
-
-
-## Treinta segundos {#thirty-seconds}
-
-```python
-from torch_world.envs import PointMass
-from torch_world.models import LeWM
-from torch_world.nn import CLSEncoder
-from torch_world.planning import CEM
-
-model = LeWM(CLSEncoder(img_size=32, patch_size=8, embed_dim=64), action_dim=2, embed_dim=64)
-episodes = PointMass(batch_size=64).collect(4)                 # pixels (64, 4, 3, 32, 32), actions (64, 4, 2)
-loss = model(episodes["pixels"], episodes["actions"])["loss"]  # prediction + SIGReg
-
-model.eval()
-z, goal = model.encode(episodes["pixels"][:, :1]), model.encode(episodes["pixels"][:, -1:])[:, 0]
-actions = CEM(horizon=5, action_dim=2)(model, z, goal)         # (64, 5, 2)
-```
-
-Esto entrena LeWM, un world model JEPA, sobre un point mass y planifica hacia una imagen objetivo. Lee el [inicio rápido](getting-started/quickstart.md) para saber qué hace cada línea, o abre el [notebook de introducción](examples/intro.ipynb).

@@ -13,7 +13,17 @@ const route = useRoute()
 const repo = 'https://github.com/latent-horizon/pytorch-world'
 
 // The contributors are plain markup; enhance them after every navigation.
-const enhance = () => nextTick(initContributors)
+function revealActiveSidebarLink() {
+  if (!window.matchMedia('(min-width: 960px)').matches) return
+  const link = document.querySelector('.VPSidebar .VPSidebarItem.is-active > .item > .link')
+  link?.scrollIntoView({ block: 'nearest' })
+}
+
+const enhance = () =>
+  nextTick(() => {
+    initContributors()
+    revealActiveSidebarLink()
+  })
 onMounted(enhance)
 watch(() => route.path, enhance)
 </script>

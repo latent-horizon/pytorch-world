@@ -1,12 +1,24 @@
 # Concepts
 
-## What a world model is
+<div class="tw-lead">
+
+The ideas behind `torch_world`: what a world model is, how the model families differ, and the classes and conventions every model shares.
+
+</div>
+
+## The idea {#the-idea}
+
+### What a world model is {#what-a-world-model-is}
 
 A **world model** is a learned model of how an environment changes. An agent acts, its actions change a hidden **state** of the world, and it receives partial **observations** of that state. A world model captures this loop: from what has been observed and an action, it predicts what comes next. An agent that can predict the consequences of its actions can rehearse them before taking them: it can plan, learn a behavior inside its own imagination, or simulate rare events instead of waiting for them.
 
+::: info A short history
+
 The idea is old. Kenneth Craik suggested in 1943 that minds reason with "small-scale models" of reality, Schmidhuber trained recurrent networks to predict their own future inputs in 1990, and Ha and Schmidhuber's *World Models* (2018) trained agents inside a dream of their own making. Since then the field has split along two questions: **what the model outputs**, and **what it is trained to predict**.
 
-## What a world model outputs
+:::
+
+### What a world model outputs {#what-a-world-model-outputs}
 
 Different consumers need different projections of the same agent–world loop. World Labs' [functional taxonomy](https://www.worldlabs.ai/blog/taxonomy-of-world-models) sorts world models by output:
 
@@ -20,7 +32,7 @@ The kinds share what they must know about geometry, physics and dynamics, and th
 
 `torch_world` is about **planners**: every world model here exists to choose actions. Internally, each still renders or simulates in its own way, and the families differ in what they predict.
 
-## What a world model predicts
+### What a world model predicts {#what-a-world-model-predicts}
 
 | approach | predicts | trained by | in `torch_world` | elsewhere |
 |---|---|---|---|---|
@@ -33,7 +45,9 @@ Predicting pixels makes the model account for everything in the frame, including
 
 The families also include **representation learners** that are not world models on their own, such as I-JEPA, V-JEPA, LeJEPA and [DINOv2](../models/dino/dinov2.md). They pretrain the encoders that world models build on: DINO-WM plans on frozen DINOv2 features.
 
-## Predict representations, not pixels
+## Latent world models {#latent-world-models}
+
+### Predict representations, not pixels {#predict-representations-not-pixels}
 
 The latent approach is the oldest family in `torch_world`. A **joint-embedding predictive architecture** (JEPA) encodes a *context* and a *target* and trains a predictor to map the context's embedding to the target's. It never reconstructs pixels, so capacity goes to what is predictable rather than to texture and noise.
 
@@ -47,7 +61,7 @@ The hard part is collapse: a constant embedding predicts itself perfectly. Model
 | contrastive | [InfoNCE](../api/losses.md) pushes non-matching pairs apart | VL-JEPA |
 | reward and value | the latent must predict reward and value, which a constant cannot | TD-MPC2 |
 
-## From JEPA to world model
+### From JEPA to world model {#from-jepa-to-world-model}
 
 When the context is the present and the target is the future, and the predictor also reads the action taken, the JEPA becomes a **latent world model**: it imagines the consequence of an action in embedding space. Planning then searches for the actions whose imagined outcome lands closest to the embedding of a goal.
 
@@ -103,7 +117,7 @@ When the context is the present and the target is the future, and the predictor 
 <figcaption>Encode the present, imagine the future one action at a time, and plan by searching for the actions whose imagined outcome lands closest to the goal.</figcaption>
 </figure>
 
-## Three ways to choose actions
+### Three ways to choose actions {#three-ways-to-choose-actions}
 
 Every world model here imagines with the same `rollout`; they differ in what the imagined future is scored against and where candidate actions come from.
 
@@ -113,7 +127,9 @@ Every world model here imagines with the same `rollout`; they differ in what the
 | reward with [`MPPI`](../guides/planning.md#mppi-planning-for-reward) | imagined rewards plus a learned value at the horizon | a Gaussian and the policy prior | TD-MPC2 |
 | policy sampling with `WAMPlanner` | the model's own dynamics, toward the goal | the model's action head (`sample_actions`) | DreamZero (closed loop with `DreamZeroPolicy`), LeWAM |
 
-## Base classes {#two-base-classes}
+## In the code {#in-the-code}
+
+### Base classes {#two-base-classes}
 
 Every model subclasses one of three classes in [`torch_world.models`](../api/models.md).
 
@@ -123,7 +139,9 @@ Every model subclasses one of three classes in [`torch_world.models`](../api/mod
 | `WorldModel` | `encode`, `predict(z, actions)`, `forward` | `rollout`, `cost`, planning with [`CEM`](../guides/planning.md) |
 | `WorldActionModel` | a `WorldModel`, plus `sample_actions`, `predict_future` and `imagine` | planning with `WAMPlanner`; `decode` when latents have a decoder |
 
-## Conventions
+### Conventions {#conventions}
+
+<div class="tw-conventions">
 
 **Loss dicts.** `forward` returns a dict with a scalar `"loss"` to backpropagate, plus its named components (`"pred_loss"`, `"sigreg_loss"`, ...) for logging.
 
@@ -137,7 +155,9 @@ Every model subclasses one of three classes in [`torch_world.models`](../api/mod
 
 **Videos are channels-first.** `VisionTransformer` takes images `(B, C, H, W)` or videos `(B, C, T, H, W)`; episodes from environments are `(B, T, C, H, W)`, so transpose dims 1 and 2 before a video encoder.
 
-## Further reading
+</div>
+
+## Further reading {#further-reading}
 
 - World Labs, [A functional taxonomy of world models](https://www.worldlabs.ai/blog/taxonomy-of-world-models), 2026: renderers, simulators and planners.
 - [World model (artificial intelligence)](https://en.wikipedia.org/wiki/World_model_(artificial_intelligence)), Wikipedia: history and approaches.
