@@ -3,7 +3,7 @@
     pip install modal && modal setup
     modal run examples/cloud/modal_train.py
     modal run examples/cloud/modal_train.py --gpu H100 --epochs 40 --episodes 4096
-    modal volume get torch-world-runs lewm-tworooms ./lewm-tworooms
+    modal volume get torch-world-runs lewm-tworooms .
 
 The image installs PyTorch and ships this checkout's ``torch_world``, so local edits run without a release. Load the
 checkpoint with ``torch_world.hub.from_pretrained("./lewm-tworooms")``.
@@ -86,4 +86,4 @@ def train(
 def main(gpu: str = "L4", name: str = "lewm-tworooms", epochs: int = 10, episodes: int = 1024):
     final = train.with_options(gpu=gpu).remote(name=name, epochs=epochs, episodes=episodes)
     print(f"final {final}")
-    print(f"checkpoint: modal volume get torch-world-runs {name} ./{name}")
+    print(f"checkpoint: modal volume get torch-world-runs {name} .")

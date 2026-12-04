@@ -35,7 +35,7 @@ pip install modal && modal setup
 modal run examples/cloud/modal_train.py                                   # one L4
 modal run examples/cloud/modal_train.py --gpu H100 --epochs 40 --episodes 4096
 modal run --detach examples/cloud/modal_train.py --gpu A100-80GB          # keeps running after you disconnect
-modal volume get torch-world-runs lewm-tworooms ./lewm-tworooms
+modal volume get torch-world-runs lewm-tworooms .
 ```
 
 ```python
