@@ -2,7 +2,7 @@ import itertools
 from collections.abc import Callable, Iterable
 
 import torch
-from torch import nn
+from torch import Tensor, nn
 
 from torch_world.utils.batchnorm import recompute_batchnorm
 from torch_world.utils.monitor import Monitor
@@ -18,6 +18,8 @@ def fit(
     clip: float | None = None,
     step: Callable[[], None] | None = None,
     monitor: Monitor | None = None,
+    device: str | torch.device | None = None,
+    precision: str | None = None,
 ) -> dict[str, list[float]]:
     """Train ``model`` with AdamW for ``epochs`` over ``loader``; returns every logged loss, one value per step.
 
@@ -26,21 +28,39 @@ def fit(
     ``RerunMonitor``, receives each of them as a scalar, one call per optimizer step. ``clip`` clips the gradient
     norm, and ``step()`` runs after every optimizer step, for example an EMA target update. At the end, BatchNorm
     statistics are recomputed on 50 batches and the model is put in eval mode, ready to plan with.
+
+    ``device`` moves the model there and every batch with it, so data can stay on the CPU and load in background
+    workers. ``precision`` runs the forward pass under autocast, ``"bf16"`` or ``"fp16"`` (with a gradient scaler),
+    while the weights and the optimizer stay in fp32.
     """
-    inputs = inputs or (lambda batch: (batch["pixels"], batch["actions"]))
+    if precision not in PRECISIONS:
+        raise ValueError(f"precision must be one of {sorted(PRECISIONS, key=str)}, not {precision!r}")
+    if device is not None:
+        model.to(device)
+    device = torch.device(device) if device is not None else next(model.parameters()).device
+    dtype = PRECISIONS[precision]
+    unpack = inputs or (lambda batch: (batch["pixels"], batch["actions"]))
+
+    def inputs(batch):
+        return _to(unpack(batch), device)
+
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
+    scaler = torch.amp.GradScaler(device.type, enabled=dtype is torch.float16)
     log: dict[str, list[float]] = {}
     steps = 0
     model.train()
     for _ in range(epochs):
         for batch in loader:
-            out = model(*inputs(batch))
+            with torch.autocast(device.type, dtype=dtype or torch.float32, enabled=dtype is not None):
+                out = model(*inputs(batch))
             opt.zero_grad()
-            out["loss"].backward()
+            scaler.scale(out["loss"]).backward()
             if clip is not None:
+                scaler.unscale_(opt)
                 nn.utils.clip_grad_norm_(params, clip)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             if step is not None:
                 step()
             for k, v in out.items():
@@ -54,3 +74,16 @@ def fit(
         recompute_batchnorm(model, itertools.islice(loader, 50), lambda batch: model(*inputs(batch)))
     model.eval()
     return log
+
+
+PRECISIONS = {None: None, "bf16": torch.bfloat16, "fp16": torch.float16}
+
+
+def _to(value, device: torch.device):
+    if isinstance(value, Tensor):
+        return value.to(device, non_blocking=True)
+    if isinstance(value, dict):
+        return {k: _to(v, device) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_to(v, device) for v in value)
+    return value

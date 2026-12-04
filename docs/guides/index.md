@@ -34,11 +34,14 @@ Plug your own component into the library. Each guide states the interface, gives
 
 </div>
 
+Working with a coding agent? [Coding agents](coding-agents.md) gives it the docs as `llms.txt`, the interfaces and a complete program to start from.
+
 ## Train and evaluate
 
 | guide | covers |
 |---|---|
 | [Training](training.md) | the training loop, EMA targets, BatchNorm statistics, frozen encoders |
+| [Cloud GPUs](cloud-gpus.md) | mixed precision, Modal, SSH machines and Slurm, getting the most from a GPU |
 | [Masking](masking.md) | image blocks, video tubes, frame-causal attention |
 | [Planning](planning.md) | rollouts, costs, CEM, closed-loop control, goal-reaching evaluation |
 | [Metrics](metrics.md) | probes, collapse checks, prediction error, control metrics |

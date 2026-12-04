@@ -32,8 +32,10 @@ function site(key: string) {
       page('Dataset', l('/guides/custom-dataset')),
       page('Planner', l('/guides/custom-planner'))
     ]),
+    page('Coding agents', l('/guides/coding-agents')),
     group('Train and evaluate', [
       page('Training', l('/guides/training')),
+      page('Cloud GPUs', l('/guides/cloud-gpus')),
       page('Masking', l('/guides/masking')),
       page('Planning', l('/guides/planning')),
       page('Safety', l('/guides/safety')),

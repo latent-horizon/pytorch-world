@@ -1,3 +1,4 @@
+import pytest
 import torch
 from torch.utils.data import DataLoader
 
@@ -25,6 +26,31 @@ def test_fit_logs_losses_and_leaves_eval_mode():
     log = fit(model, loader, epochs=2, clip=1.0)
     assert set(log) == {"loss", "pred", "sigreg"} and len(log["loss"]) == 2 * len(loader)
     assert not model.training
+
+
+def test_fit_trains_in_mixed_precision():
+    data = TwoRooms(batch_size=8, size=16).collect(8, generator=torch.Generator().manual_seed(0))
+    loader = DataLoader(TrajectoryDataset(data, 4), batch_size=16, drop_last=True)
+    model = lewm()
+    log = fit(model, loader, epochs=1, device="cpu", precision="bf16")
+    assert all(torch.isfinite(torch.tensor(v)).all() for v in log.values())
+    assert all(p.dtype == torch.float32 for p in model.parameters())
+
+
+def test_fit_rejects_unknown_precision():
+    with pytest.raises(ValueError, match="precision"):
+        fit(lewm(), [], epochs=1, precision="fp8")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="no CUDA device")
+@pytest.mark.parametrize("precision", [None, "bf16", "fp16"])
+def test_fit_moves_cpu_batches_to_cuda(precision):
+    data = TwoRooms(batch_size=8, size=16).collect(8, generator=torch.Generator().manual_seed(0))
+    loader = DataLoader(TrajectoryDataset(data, 4), batch_size=16, drop_last=True, pin_memory=True)
+    model = lewm()
+    log = fit(model, loader, epochs=1, clip=1.0, device="cuda", precision=precision)
+    assert len(log["loss"]) == len(loader)
+    assert next(model.parameters()).device.type == "cuda"
 
 
 def test_goal_policy_with_and_without_chunks():

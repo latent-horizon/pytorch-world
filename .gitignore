@@ -27,3 +27,5 @@ docs/.vitepress/dist/
 docs/.vitepress/api.json
 docs/examples/
 docs/_fallback/
+docs/public/llms.txt
+docs/public/llms-full.txt
