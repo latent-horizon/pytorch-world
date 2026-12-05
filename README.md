@@ -61,7 +61,7 @@ Every model implements `encode` and `predict` on the shared `WorldModel` interfa
 
 ## Links
 
-[Documentation](https://latent-horizon.github.io/pytorch-world/) · [Benchmark results](docs/guides/results.md) · [Environments](docs/guides/benchmark-environments.md) · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Security](SECURITY.md)
+[Documentation](https://latent-horizon.github.io/pytorch-world/) · [For coding agents](docs/guides/coding-agents.md) · [Cloud GPUs](docs/guides/cloud-gpus.md) · [Benchmark results](docs/guides/results.md) · [Environments](docs/guides/benchmark-environments.md) · [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Security](SECURITY.md)
 
 ## Contributors
 

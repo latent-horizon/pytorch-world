@@ -16,6 +16,8 @@ uv sync --extra examples --extra action --extra benchmark --extra newton --extra
 | `action` | MuJoCo, for the `RobotCube` arms |
 | `test` | pytest |
 
+Coding agents read [`AGENTS.md`](https://github.com/latent-horizon/pytorch-world/blob/main/AGENTS.md): the same rules, in the form an agent needs.
+
 ## Checks
 
 Run these before opening a pull request:

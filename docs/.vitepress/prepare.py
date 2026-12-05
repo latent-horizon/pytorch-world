@@ -6,6 +6,8 @@
    ``docs/_fallback/<locale>/``; config.mts rewrites it to ``/<locale>/<path>``.
 2. Every ``::: torch_world.<path>`` directive in ``docs/api/*.md`` is rendered from the docstrings with griffe into
    ``docs/.vitepress/api.json``, which the markdown plugin in ``markdown.ts`` splices into the page.
+4. ``docs/public/llms.txt`` indexes the English guides, model and API pages for coding agents, and
+   ``docs/public/llms-full.txt`` holds their text, API reference included, in one file.
 
 Run with ``npm run docs:prepare``; ``docs:dev`` and ``docs:build`` run it first.
 """
@@ -28,7 +30,9 @@ EXAMPLES = ROOT / "examples"
 NOTEBOOKS_OUT = DOCS / "examples"
 API_OUT = DOCS / ".vitepress" / "api.json"
 REPO = "https://github.com/latent-horizon/pytorch-world"
+SITE = "https://latent-horizon.github.io/pytorch-world/"
 FALLBACK_OUT = DOCS / "_fallback"
+PUBLIC = DOCS / "public"
 
 # The note on an untranslated page, per locale (the locales of i18n.ts).
 FALLBACK_NOTES = {
@@ -514,7 +518,90 @@ def api() -> int:
     return count
 
 
+# ---------- llms.txt ----------
+
+
+def _plain(markdown: str) -> str:
+    """Markdown without the site's HTML: figures, layout tags, badges and heading anchors."""
+    markdown = re.sub(r"<(figure|svg|picture)\b.*?</\1>", "", markdown, flags=re.DOTALL)
+    markdown = re.sub(r'^<p class="api-meta">.*$', "", markdown, flags=re.MULTILINE)
+    markdown = re.sub(r"^\s*</?(div|p|span)\b[^>]*>\s*$", "", markdown, flags=re.MULTILINE)
+    markdown = re.sub(r"<span\b[^>]*>.*?</span>\s*", "", markdown)
+    markdown = re.sub(r"<code>(.*?)</code>", r"`\1`", markdown)
+    markdown = re.sub(r"^(#+ .*?) \{#[^}]*\}$", r"\1", markdown, flags=re.MULTILINE)
+    return re.sub(r"\n{3,}", "\n\n", markdown).strip()
+
+
+def _summary(markdown: str) -> str:
+    prose = re.sub(r"^(`{3,}).*?^\1", "", _plain(markdown), flags=re.MULTILINE | re.DOTALL)
+    for block in (b.strip() for b in prose.split("\n\n")[1:]):
+        if block and block[0] not in "#|:<!-*>":
+            text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", " ".join(block.split()))
+            return text if len(text) <= 200 else text[:197].rsplit(" ", 1)[0] + "..."
+    return ""
+
+
+def _with_api(markdown: str, blocks: list[str]) -> str:
+    """Replace each ``::: torch_world.<path>`` directive with its rendered API reference, in order."""
+    parts = DIRECTIVE.split(markdown)
+    texts, paths = parts[::3], len(parts[1::3])
+    rendered = [*blocks, *[""] * paths][:paths]
+    return "".join(t + (rendered[i] + "\n\n" if i < paths else "") for i, t in enumerate(texts))
+
+
+LLMS_SUMMARY = """
+    A library of world models for PyTorch (PyPI: torch-world): shared layers, objectives, planners and environments, so
+    a new model is a short file and models are easy to compare.
+"""
+LLMS_NOTES = """
+    Every model implements `encode` and `predict` on the shared `WorldModel` interface. Tensors are batch first and time
+    second: pixels (B, T, C, H, W), actions (B, T, A). `llms-full.txt` holds every page below in one file.
+"""
+
+
+def llms() -> int:
+    sections = {
+        "Getting started": "getting-started",
+        "Guides": "guides",
+        "Models": "models",
+        "Datasets": "datasets",
+        "Environments": "environments",
+        "API reference": "api",
+    }
+    rendered = json.loads(API_OUT.read_text())
+    index = [
+        "# torch_world",
+        "",
+        "> " + " ".join(LLMS_SUMMARY.split()),
+        "",
+        " ".join(LLMS_NOTES.split()),
+    ]
+    full = []
+    count = 0
+    for title, folder in sections.items():
+        index += ["", f"## {title}", ""]
+        pages = sorted(
+            (DOCS / folder).rglob("*.md"), key=lambda p: (p.parent != DOCS / folder, p.name != "index.md", p)
+        )
+        for page in pages:
+            rel = page.relative_to(DOCS).as_posix()
+            text = page.read_text()
+            text = _with_api(text, rendered.get(rel, []))
+            heading = re.search(r"^# (.+)$", text, flags=re.MULTILINE)
+            name = heading.group(1).strip() if heading else page.stem
+            url = f"{SITE}{rel.removesuffix('.md').removesuffix('index')}"
+            summary = _summary(text)
+            index.append(f"- [{name}]({url}){': ' + summary if summary else ''}")
+            full.append(f"<!-- {url} -->\n\n{_plain(text)}")
+            count += 1
+    PUBLIC.mkdir(exist_ok=True)
+    (PUBLIC / "llms.txt").write_text("\n".join(index) + "\n")
+    (PUBLIC / "llms-full.txt").write_text("\n\n---\n\n".join(full) + "\n")
+    return count
+
+
 if __name__ == "__main__":
     print(f"notebooks: {notebooks()} pages in {NOTEBOOKS_OUT.relative_to(ROOT)}")
     print(f"fallbacks: {fallbacks()} untranslated pages in {FALLBACK_OUT.relative_to(ROOT)}")
     print(f"api: {api()} objects in {API_OUT.relative_to(ROOT)}")
+    print(f"llms: {llms()} pages in {PUBLIC.relative_to(ROOT)}/llms.txt and llms-full.txt")
