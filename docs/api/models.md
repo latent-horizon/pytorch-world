@@ -34,6 +34,10 @@
 
 ::: torch_world.models.LpWM
 
+::: torch_world.models.RegJEPA
+
+::: torch_world.models.SlowSVReg
+
 ::: torch_world.models.FlowJEPA
 
 ::: torch_world.models.VariationalJEPA

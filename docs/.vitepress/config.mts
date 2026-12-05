@@ -30,7 +30,8 @@ function site(key: string) {
       page('Model', l('/guides/custom-model')),
       page('Environment', l('/guides/custom-environment')),
       page('Dataset', l('/guides/custom-dataset')),
-      page('Planner', l('/guides/custom-planner'))
+      page('Planner', l('/guides/custom-planner')),
+      page('Regularizer', l('/guides/custom-regularizer'))
     ]),
     page('Coding agents', l('/guides/coding-agents')),
     group('Train and evaluate', [
@@ -58,6 +59,7 @@ function site(key: string) {
         page('LeWM', l('/models/jepa/lewm')),
         page('PLDM', l('/models/jepa/pldm')),
         page('LpWM', l('/models/jepa/lpwm')),
+        page('SVReg and Slow SVReg', l('/models/jepa/svreg')),
         page('Flow-JEPA', l('/models/jepa/flowjepa')),
         page('Variational JEPA', l('/models/jepa/varjepa')),
         page('HWM', l('/models/jepa/hwm')),
@@ -139,7 +141,8 @@ function site(key: string) {
       page('Flat vs hierarchical', l('/examples/comparisons/flat_vs_hierarchical')),
       page('Deterministic vs stochastic', l('/examples/comparisons/deterministic_vs_stochastic')),
       page('Robustness', l('/examples/comparisons/robustness')),
-      page('Representation vs planning', l('/examples/comparisons/representation_vs_planning'))
+      page('Representation vs planning', l('/examples/comparisons/representation_vs_planning')),
+      page('Regularizers', l('/examples/comparisons/regularizers'))
     ]),
     group('Action', [
       page('LeWM', l('/examples/action/lewm')),

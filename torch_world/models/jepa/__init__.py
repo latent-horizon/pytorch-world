@@ -13,6 +13,7 @@ from torch_world.models.jepa._lewm import LeWM
 from torch_world.models.jepa._lpwm import LpWM
 from torch_world.models.jepa._pldm import PLDM, PLDMEncoder
 from torch_world.models.jepa._robojepa import EmbodimentLinear, RoboJEPA
+from torch_world.models.jepa._svreg import RegJEPA, SlowSVReg
 from torch_world.models.jepa._tdjepa import TDJEPA, drq_encoder
 from torch_world.models.jepa._varjepa import VariationalJEPA
 from torch_world.models.jepa._vjepa import VJEPA
@@ -45,8 +46,10 @@ __all__ = [
     "MacroLevel",
     "MacroPool",
     "PLDMEncoder",
+    "RegJEPA",
     "RoboJEPA",
     "SlotEncoder",
+    "SlowSVReg",
     "VJEPA21Encoder",
     "VJEPA21Predictor",
     "VariationalJEPA",
