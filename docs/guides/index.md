@@ -32,6 +32,12 @@ Plug your own component into the library. Each guide states the interface, gives
 
     Any callable `planner(model, z, goal)` that returns an action sequence.
 
+-   :material-chart-bell-curve:{ .lg } **[Regularizer](custom-regularizer.md)**
+
+    ---
+
+    Any module mapping latents `(..., N, D)` to an anti-collapse penalty; test it with `check_regularizer`.
+
 </div>
 
 Working with a coding agent? [Coding agents](coding-agents.md) gives it the docs as `llms.txt`, the interfaces and a complete program to start from.

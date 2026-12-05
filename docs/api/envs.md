@@ -2,6 +2,8 @@
 
 ::: torch_world.envs.PointMass
 
+::: torch_world.envs.PointMaze
+
 ::: torch_world.envs.Macaw
 
 ::: torch_world.envs.robot_cube.RobotCube

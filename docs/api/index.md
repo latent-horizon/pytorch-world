@@ -6,7 +6,7 @@ Generated from the docstrings of `torch_world`.
 |---|---|
 | [`torch_world.nn`](nn.md) | ready encoders `CLSEncoder`, `PixelPatches`, `PatchTokens` (DINOv2) and `VideoTokens` (V-JEPA 2), `TextEncoder` and `WordTokenizer`; `VisionTransformer` (image and video), `MaskedPredictor`, `Transformer`, `Block`, `AdaLNBlock`, `Attention`, `MLP`, sin-cos and rotary positions |
 | [`torch_world.masks`](masks.md) | `MultiBlockMask` (2D), `MultiBlock3DMask` (video), `frame_causal_mask`, `apply_masks` |
-| [`torch_world.losses`](losses.md) | `SIGReg`, `RDMReg`, `info_nce` |
+| [`torch_world.losses`](losses.md) | `SIGReg`, `RDMReg`, `SVReg`, `VICReg`, `slowness`, `check_regularizer`, `info_nce` |
 | [`torch_world.models`](models.md) | the `JEPA` and `WorldModel` base classes and the models |
 | [`torch_world.planning`](planning.md) | `CEM`, for any `WorldModel`, scoring the final or every imagined step; `MPPI`, for reward (TD-MPC2) or a goal; `GRASP`, by gradient descent; `HierarchicalPlanner` and `GradientPlanner` for two-level models |
 | [`torch_world.safety`](safety.md) | latent safety filters: a failure margin learned on latents, a reachability value function learned in imagination, and a filter that overrides a task policy only when it would become unsafe |

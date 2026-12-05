@@ -55,6 +55,7 @@ Every model, planner and environment meets at these interfaces. Keep them when y
 |---|---|---|
 | a model | file `torch_world/models/<family>/_<name>.py`; docstring with what it predicts, its loss, paper and reference code; export from the family `__init__.py` and `torch_world/models/__init__.py`; tests in `tests/models/` (shapes, finite loss, gradients, a planning call); page in `docs/models/<family>/`, linked from the family index and the sidebar in `docs/.vitepress/config.mts` | [custom-model.md](docs/guides/custom-model.md) |
 | a planner | file in `torch_world/planning/`, export it, tests in `tests/test_planning.py` | [custom-planner.md](docs/guides/custom-planner.md) |
+| a regularizer | module mapping latents `(..., N, D)` to a scalar in `torch_world/losses/`, export it, add it to `test_regularizers_meet_the_contract` in `tests/test_losses.py`, train it with `RegJEPA(regularizer=...)` | [custom-regularizer.md](docs/guides/custom-regularizer.md) |
 | an environment | `BenchmarkEnv` subclass and `EnvSpec`; seeded dynamics and terminal-boundary tests | [benchmark-environments.md](docs/guides/benchmark-environments.md) |
 | a dataset | a `Dataset` of dicts with `pixels` and `actions`, or episodes `(N, T, ...)` for `TrajectoryDataset` | [custom-dataset.md](docs/guides/custom-dataset.md) |
 

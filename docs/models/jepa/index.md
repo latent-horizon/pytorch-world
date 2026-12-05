@@ -31,6 +31,13 @@ Action-conditioned JEPAs: latent world models that predict the embedding of the 
     `trained encoder` `RDMReg` `sparse`
     { .tw-chips }
 
+-   **[SVReg and Slow SVReg](svreg.md)**
+
+    A variance floor along random directions in place of SIGReg, with slow channels and a gated residual predictor; `RegJEPA` takes any regularizer.
+
+    `trained encoder` `SVReg` `slowness`
+    { .tw-chips }
+
 -   **[Flow-JEPA](flowjepa.md)**
 
     A flow-matching predictor that samples the next five embeddings jointly: many imagined futures from one state.
@@ -183,6 +190,7 @@ A robot policy that reads an image and an instruction, and whose latent actions 
 | [LeWM](lewm.md) | next frame embedding | past embeddings + actions | SIGReg | MSE + SIGReg |
 | [PLDM](pldm.md) | next latents, open loop | first latent + actions | VICReg, smoothness, inverse dynamics | MSE + VICReg + IDM |
 | [LpWM](lpwm.md) | next frame embedding (sparse, ≥ 0) | past embeddings + actions | RDMReg | MSE + RDMReg |
+| [Slow SVReg](svreg.md) | next frame embedding, as a gated residual | past embeddings + actions | SVReg, slow channels | MSE + SVReg + slowness |
 | [Flow-JEPA](flowjepa.md) | the next five embeddings, sampled | current embedding + actions | SIGReg | flow matching + SIGReg |
 | [Variational JEPA](varjepa.md) | a Gaussian over the next embedding | past embeddings + actions | EMA target, SIGReg | NLL + KL + SIGReg |
 | [AdaJEPA](adajepa.md) | next latents, teacher forced | last 3 latents + actions | stop-gradient, LayerNorm, straightening, VCReg | MSE + curvature + VCReg; the same MSE at test time on recent transitions |
@@ -208,6 +216,7 @@ A robot policy that reads an image and an instruction, and whose latent actions 
 | `LeWM` | [Maes et al., 2026](https://arxiv.org/abs/2603.19312) | [lucas-maes/le-wm](https://github.com/lucas-maes/le-wm) |
 | `PLDM` | [Sobal et al., 2025](https://arxiv.org/abs/2502.14819) | [vladisai/PLDM](https://github.com/vladisai/PLDM) |
 | `LpWM` | [Kuang et al., 2026](https://arxiv.org/abs/2608.22764) | [YilunKuang/lpworldmodel](https://github.com/YilunKuang/lpworldmodel) |
+| `RegJEPA`, `SlowSVReg` | [Ren et al., 2026](https://arxiv.org/abs/2611.35007) | not released |
 | `FlowJEPA` | [Huo et al., 2026](https://arxiv.org/abs/2608.29029) | [HuoYanchen/Flow-JEPA](https://github.com/HuoYanchen/Flow-JEPA) |
 | `VariationalJEPA` | [Huang, 2026](https://arxiv.org/abs/2601.14354) | [YongchaoHuang/VJEPA](https://github.com/YongchaoHuang/VJEPA) |
 | `AdaJEPA` | [Wang et al., 2026](https://arxiv.org/abs/2606.32026) | [agentic-learning-ai-lab/adajepa](https://github.com/agentic-learning-ai-lab/adajepa) |
