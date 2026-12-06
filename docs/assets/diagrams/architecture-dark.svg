@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" width="960" height="380">
+<defs><marker id="a-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9" fill="none" stroke="#8b949e" stroke-width="1.6"/></marker><marker id="b-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9" fill="none" stroke="#8ab8f0" stroke-width="1.6"/></marker></defs>
+<text x="40" y="40" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" letter-spacing="1.4" fill="#8b949e">DATA</text>
+<text x="340" y="40" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" letter-spacing="1.4" fill="#8b949e">MODEL</text>
+<text x="720" y="40" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" letter-spacing="1.4" fill="#8b949e">USE</text>
+<rect x="40" y="64" width="200" height="72" rx="10" fill="#0d1117" stroke="#30363d"/><text x="58" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e6edf3">envs</text><text x="58" y="114" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#8b949e">simulators and tasks</text>
+<rect x="40" y="176" width="200" height="72" rx="10" fill="#0d1117" stroke="#30363d"/><text x="58" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e6edf3">datasets</text><text x="58" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#8b949e">trajectories, shards</text>
+<rect x="340" y="64" width="280" height="184" rx="12" fill="#132235" stroke="#8ab8f0"/>
+<text x="360" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#8ab8f0">WorldModel</text>
+<rect x="360" y="110" width="240" height="44" rx="8" fill="#0d1117" stroke="#30363d"/>
+<text x="376" y="137" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#e6edf3">encode</text>
+<text x="584" y="137" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8b949e">pixels → z</text>
+<rect x="360" y="166" width="240" height="44" rx="8" fill="#0d1117" stroke="#30363d"/>
+<text x="376" y="193" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#e6edf3">predict</text>
+<text x="584" y="193" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8b949e">z, a → z′</text>
+<text x="480" y="234" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">rollout · cost inherited</text>
+<rect x="720" y="64" width="200" height="72" rx="10" fill="#0d1117" stroke="#30363d"/><text x="738" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e6edf3">train</text><text x="738" y="114" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#8b949e">losses · masks → fit → hub</text>
+<rect x="720" y="176" width="200" height="72" rx="10" fill="#0d1117" stroke="#30363d"/><text x="738" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#e6edf3">plan</text><text x="738" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#8b949e">CEM · MPPI · GRASP</text>
+<path d="M240,100 C290,100 290,150 336,150" fill="none" stroke="#8b949e" stroke-width="1.4" marker-end="url(#a-dark)"/>
+<path d="M240,212 C290,212 290,162 336,162" fill="none" stroke="#8b949e" stroke-width="1.4" marker-end="url(#a-dark)"/>
+<path d="M620,140 C670,140 670,100 716,100" fill="none" stroke="#8b949e" stroke-width="1.4" marker-end="url(#a-dark)"/>
+<path d="M620,172 C670,172 670,212 716,212" fill="none" stroke="#8b949e" stroke-width="1.4" marker-end="url(#a-dark)"/>
+<path d="M820,248 L820,312 Q820,324 808,324 L28,324 Q16,324 16,312 L16,112 Q16,100 28,100 L36,100" fill="none" stroke="#8ab8f0" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#b-dark)"/>
+<rect x="420" y="312" width="120" height="24" rx="12" fill="#161b22" stroke="#30363d"/>
+<text x="480" y="328" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#e6edf3">actions</text>
+<text x="480" y="362" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">every model shares one interface, so every planner, objective and environment works with it</text>
+</svg>
