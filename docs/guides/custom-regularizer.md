@@ -8,18 +8,20 @@ penalty = regularizer(x)     # x (..., N, D), samples on dim -2  ->  scalar
 
 Leading dimensions are independent groups, averaged in the result. [`RegJEPA`](../models/jepa/svreg.md) passes every frame of the batch pooled, `(B * T, D)`, or each frame's batch apart, `(T, B, D)`, with `per_frame=True`. The built-in `SIGReg`, `VICReg` and `SVReg` follow this contract.
 
-## An example: a coordinate-wise floor
+## An example: whitening
 
 ```python
 import torch
 from torch import nn
 
 
-class AxisFloor(nn.Module):
-    """A floor of 1 on the standard deviation of each coordinate: SVReg with the coordinate axes as directions."""
+class Whitening(nn.Module):
+    """Pull the sample covariance of the latent toward the identity: unit variance, decorrelated coordinates."""
 
     def forward(self, x):
-        return (1 - (x.var(-2) + 1e-4).sqrt()).relu().square().mean()
+        x = x - x.mean(-2, keepdim=True)
+        cov = x.transpose(-1, -2) @ x / (x.size(-2) - 1)
+        return (cov - torch.eye(x.size(-1), device=x.device)).square().mean()
 ```
 
 ## Test it
@@ -32,11 +34,14 @@ from torch_world.losses import SVReg, check_regularizer
 check_regularizer(SVReg())
 # about {'spread': 0.0004, 'collapsed': 0.98, 'rank_one': 0.24, 'per_frame': 0.002}; SVReg draws new directions per call
 
-check_regularizer(AxisFloor())
-# AssertionError: rank_one latent is not penalized more than a spread one
+check_regularizer(Whitening())
+# {'spread': 0.002, 'collapsed': 0.062, 'rank_one': 0.997, 'per_frame': 0.008}
+
+check_regularizer(lambda x: 0 * x.sum())
+# AssertionError: collapsed latent is not penalized more than a spread one: ...
 ```
 
-The axis floor fails: a latent whose coordinates all copy one value keeps every coordinate's variance, so the floor sees nothing, though only one direction of the latent varies. SVReg's random directions catch it. To keep a new built-in regularizer covered, add it to the parametrized `test_regularizers_meet_the_contract` in `tests/test_losses.py`.
+A penalty that is blind to one of the failure modes fails with the name of the latent it missed. A floor on each coordinate's variance alone, for example, passes the collapsed latent but not the rank-one one: every coordinate keeps its variance while they all copy one value. To keep a new built-in regularizer covered, add it to the parametrized `test_regularizers_meet_the_contract` in `tests/test_losses.py`.
 
 ## Train and compare
 
@@ -45,8 +50,8 @@ from torch_world.models import RegJEPA
 from torch_world.nn import CLSEncoder
 from torch_world.utils import fit
 
-model = RegJEPA(CLSEncoder(img_size=64, patch_size=8, embed_dim=128), action_dim=2, regularizer=AxisFloor(), lamb=10.0)
+model = RegJEPA(CLSEncoder(img_size=64, patch_size=8, embed_dim=128), action_dim=2, regularizer=Whitening(), lamb=10.0)
 fit(model, loader, epochs=5)          # logs loss, pred_loss and reg_loss
 ```
 
-The [regularizers comparison](../examples/comparisons/regularizers.md) trains each entry of one dictionary on the U-maze, the Medium maze and Two-Rooms with the same encoder, predictor, data and planner, and reports planning success, distance fidelity and position probes; add a line to that dictionary to add your regularizer to every table. To share it as a library loss, put it in `torch_world/losses/`, export it from `torch_world/losses/__init__.py` (so `hub.from_pretrained` can rebuild a model that uses it), and list it in `docs/api/losses.md`.
+The [regularizer comparison](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/regularizers) trains each entry of `REGULARIZERS` in `experiments/regularizers/run.py` on the U-maze, the Medium maze and Two-Rooms with the same encoder, predictor, data and planner, and reports planning success, distance fidelity, position probes and latent maps; add an entry and run `python run.py grid` again: only its cells train, and `python aggregate.py` adds it to every table and figure. To share it as a library loss, put it in `torch_world/losses/`, export it from `torch_world/losses/__init__.py` (so `hub.from_pretrained` can rebuild a model that uses it), and list it in `docs/api/losses.md`.

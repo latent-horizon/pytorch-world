@@ -56,7 +56,7 @@ def test_pca_colors_and_video():
 
 
 def test_bars_keep_the_axes_wide_with_many_series():
-    names = ["SIGReg", "VICReg", "SVReg", "Slow SVReg", "Axis floor", "random actions"]
+    names = ["SIGReg", "VICReg", "SVReg", "Slow SVReg", "LeWM", "random actions"]
     groups = {f"task {i}": {n: 0.5 for n in names} for i in range(4)}
     fig = plots.bars(groups, baseline="random actions")
     fig.canvas.draw()
