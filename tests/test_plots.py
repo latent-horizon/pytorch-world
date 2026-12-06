@@ -53,3 +53,34 @@ def test_pca_colors_and_video():
     assert maps.shape == (4, 3, 12, 20) and 0 <= maps.min() and maps.max() <= 1
     mp4 = plots.video(torch.rand(4, 3, 12, 20), maps, fps=2)
     assert b"ftyp" in mp4.data[:16] and "video/mp4;base64" in mp4._repr_html_()
+
+
+def test_bars_keep_the_axes_wide_with_many_series():
+    names = ["SIGReg", "VICReg", "SVReg", "Slow SVReg", "LeWM", "random actions"]
+    groups = {f"task {i}": {n: 0.5 for n in names} for i in range(4)}
+    fig = plots.bars(groups, baseline="random actions")
+    fig.canvas.draw()
+    axes = fig.axes[0].get_window_extent()
+    assert axes.width > 0.5 * fig.bbox.width
+    legend = fig.legends[0] if fig.legends else fig.axes[0].get_legend()
+    assert legend.get_window_extent().width <= fig.bbox.width + 1
+
+
+def test_latent_maps_render_with_references_and_highlight():
+    g = torch.Generator().manual_seed(0)
+    positions = torch.rand(200, 2, generator=g)
+    latents = {
+        row: {"line": positions @ torch.randn(2, 8, generator=g), "noise": torch.randn(200, 8, generator=g)}
+        for row in ("maze", "rooms")
+    }
+    image = torch.ones(3, 16, 16)
+    fig = plots.latent_maps(
+        latents,
+        {row: positions[:, 0] for row in latents},
+        references={row: (image, positions) for row in latents},
+        notes={"maze": {"line": "ρ 0.9"}},
+        highlight={"maze": "line"},
+    )
+    assert len(fig.axes) == 6
+    assert any("ρ 0.9" in t.get_text() for t in fig.axes[1].texts)
+    assert abs(plots.participation_ratio(latents["maze"]["line"]) - 2) < 1

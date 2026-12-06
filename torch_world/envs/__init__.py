@@ -5,6 +5,7 @@ from torch_world.envs.catalog import CATEGORIES, register_builtins
 from torch_world.envs.macaw import Macaw
 from torch_world.envs.physics_scenes import Scene
 from torch_world.envs.point_mass import PointMass
+from torch_world.envs.point_maze import PointMaze
 from torch_world.envs.registry import EnvSpec, get_spec, list_envs, make, register_env, register_task
 from torch_world.envs.rendering import QUALITY_PRESETS, RenderQuality
 from torch_world.envs.two_rooms import TwoRooms
@@ -62,6 +63,7 @@ __all__ = [
     "OCBench",
     "OGBench",
     "PointMass",
+    "PointMaze",
     "PushT",
     "RenderQuality",
     "RoboCasa",
