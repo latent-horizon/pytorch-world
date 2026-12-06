@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>World models for PyTorch.</b><br>
+  World models for PyTorch. Learn how a world evolves, then plan by imagining what comes next. Shared parts keep every model short and easy to compare.
 </p>
 
 <p align="center">
