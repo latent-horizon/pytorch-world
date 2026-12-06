@@ -98,7 +98,7 @@ jobs:
         run: uv run --no-sync pytest -q tests/test_lanes.py
 
   metaworld:
-    # Meta-World breaks on MuJoCo 4, past the benchmark pin, so it runs in its own environment.
+    # Meta-World breaks from MuJoCo 3.17, before the benchmark pin, so it runs in its own environment.
     name: test (metaworld)
     runs-on: ubuntu-latest
     timeout-minutes: 15

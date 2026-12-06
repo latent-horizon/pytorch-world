@@ -50,11 +50,11 @@ Puzzles, MuJoCo and Newton tasks support `reset(state)` and `render(state)` for 
 pip install -e ".[benchmark,notebooks,test]"  # 18 original MuJoCo tasks, notebook tools
 pip install -e ".[newton]"                   # Newton articulated control
 pip install -e ".[dmcontrol,maniskill]"      # external suites that share the benchmark pin
-pip install -e ".[metaworld]"                # Meta-World, in its own environment: MuJoCo before 4
+pip install -e ".[metaworld]"                # Meta-World, in its own environment: MuJoCo 3.6 to 3.16
 pip install -e ".[myosuite]"                 # MyoSuite, in its own environment: MuJoCo 3.7 or later
 ```
 
-The benchmark extra pins MuJoCo 4.1.0, the version used to verify the stored reference actions; MuJoCo 4 needs Python 3.11, so on Python 3.10 the extra falls back to MuJoCo 3.6.0, where the stored references are not verified. LeWAM pins MuJoCo 3.15.0 for its separate matched study; install these two extras in separate virtual environments. The resolver declares them mutually exclusive, and likewise `myosuite` and `benchmark`: MyoSuite 3 builds its models with MuJoCo's spec API from 3.7. `metaworld` and `benchmark` are exclusive too: Meta-World 3 breaks on MuJoCo 4. Reference replay is version-sensitive (the three pushing references were re-recorded for 4.1.0), so do not combine their results across simulator versions. The `action` extra remains available for existing environments. The core package still depends only on torch.
+The benchmark extra pins MuJoCo 4.1.0, the version used to verify the stored reference actions; MuJoCo 4 needs Python 3.11, so on Python 3.10 the extra falls back to MuJoCo 3.6.0, where the stored references are not verified. LeWAM pins MuJoCo 3.15.0 for its separate matched study; install these two extras in separate virtual environments. The resolver declares them mutually exclusive, and likewise `myosuite` and `benchmark`: MyoSuite 3 builds its models with MuJoCo's spec API from 3.7. `metaworld` and `benchmark` are exclusive too: Meta-World 3 breaks from MuJoCo 3.17, whose weld constraints carry 12 parameters, and metaworld 3.1 pins MuJoCo 3.3, which lacks `mj_copyData`. Reference replay is version-sensitive (the three pushing references were re-recorded for 4.1.0), so do not combine their results across simulator versions. The `action` extra remains available for existing environments. The core package still depends only on torch.
 
 Newton uses its real Featherstone articulated-body solver, with CPU as the portable default. Pass `physics_device="cuda:0"` to use Warp/CUDA. `device` separately selects the output tensor device. Its images are schematic views of the simulated links, not photorealistic camera images.
 
