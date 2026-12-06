@@ -44,6 +44,34 @@ class Checkpoints(_RegisteredTask, PlanningPuzzle):
     env_id = "Checkpoints-v0"
 
 
+class MazeMedium(_RegisteredTask, PlanningPuzzle):
+    env_id = "MazeMedium-v0"
+
+
+class MazeHard(_RegisteredTask, PlanningPuzzle):
+    env_id = "MazeHard-v0"
+
+
+class MazeExpert(_RegisteredTask, PlanningPuzzle):
+    env_id = "MazeExpert-v0"
+
+
+class KeyDoorHard(_RegisteredTask, PlanningPuzzle):
+    env_id = "KeyDoorHard-v0"
+
+
+class SokobanHard(_RegisteredTask, PlanningPuzzle):
+    env_id = "SokobanHard-v0"
+
+
+class IceMazeHard(_RegisteredTask, PlanningPuzzle):
+    env_id = "IceMazeHard-v0"
+
+
+class CheckpointsHard(_RegisteredTask, PlanningPuzzle):
+    env_id = "CheckpointsHard-v0"
+
+
 class CartpoleSwingup(_RegisteredTask, MujocoTask):
     env_id = "CartpoleSwingup-v0"
 

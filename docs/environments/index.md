@@ -1,12 +1,12 @@
 # Environments
 
-`torch_world` works with **218 environments** for training and evaluating world models: 33 built-in tasks in four categories, 13 from [OGBench](#ogbench), 28 from [OCBench](#ocbench), 20 from the [DeepMind Control Suite](#deepmind-control-suite), 10 from [Meta-World](#meta-world), 12 from [ManiSkill](#maniskill), 10 from [MyoSuite](#myosuite), 50 from [RoboCasa](#robocasa) and 42 from [RoboDojo](#robodojo). The 176 registered tasks are batched in `torch_world.envs` behind the same `reset` / `step` / `collect` interface, and each external suite's class builds any of its other tasks; RoboDojo's tasks run in RoboDojo's own evaluation client, which a torch-world policy serves. Each built-in task has a notebook that trains LeWM and plans with CEM; OGBench, RoboCasa and RoboDojo each have one that trains a RoboJEPA baseline, OCBench has one that trains TD-MPC2 offline from its datasets, and DMControl, Meta-World, ManiSkill and MyoSuite each have one that trains TD-MPC2 online.
+`torch_world` works with **225 environments** for training and evaluating world models: 40 built-in tasks in four categories, 13 from [OGBench](#ogbench), 28 from [OCBench](#ocbench), 20 from the [DeepMind Control Suite](#deepmind-control-suite), 10 from [Meta-World](#meta-world), 12 from [ManiSkill](#maniskill), 10 from [MyoSuite](#myosuite), 50 from [RoboCasa](#robocasa) and 42 from [RoboDojo](#robodojo). The 183 registered tasks are batched in `torch_world.envs` behind the same `reset` / `step` / `collect` interface, and each external suite's class builds any of its other tasks; RoboDojo's tasks run in RoboDojo's own evaluation client, which a torch-world policy serves. Each built-in task, except the seven harder puzzle levels, has a notebook that trains LeWM and plans with CEM; OGBench, RoboCasa and RoboDojo each have one that trains a RoboJEPA baseline, OCBench has one that trains TD-MPC2 offline from its datasets, and DMControl, Meta-World, ManiSkill and MyoSuite each have one that trains TD-MPC2 online.
 
 The **Success** column shows a verified reference episode from `world.show_success()`: real simulator steps that end in the task's success condition. These references are privileged controllers or search, not model results.
 
 | Group | `category=` | Tasks | Backends |
 |---|---|---:|---|
-| [Planning puzzles](#planning-puzzles) | `"puzzles"` | 5 | PyTorch |
+| [Planning puzzles](#planning-puzzles) | `"puzzles"` | 12 | PyTorch |
 | [Control](#control) | `"control"` | 6 | MuJoCo, Newton |
 | [Navigation and locomotion](#navigation-and-locomotion) | `"navigation"` | 6 | PyTorch, MuJoCo |
 | [Manipulation](#manipulation) | `"manipulation"` | 16 | MuJoCo, Isaac Lab |
@@ -18,7 +18,7 @@ The **Success** column shows a verified reference episode from `world.show_succe
 | [MyoSuite](#myosuite) | `"control"`, `"manipulation"`, `"navigation"` | 10 | MuJoCo (MyoSuite) |
 | [RoboCasa](#robocasa) | `"manipulation"` | 50 | MuJoCo (robosuite) |
 | [RoboDojo](#robodojo) | evaluated by RoboDojo | 42 | Isaac Sim (RoboDojo) |
-| **Total** | | **218** | |
+| **Total** | | **225** | |
 
 ## Use an environment
 
@@ -39,15 +39,30 @@ Listing never imports an optional simulator. Puzzles need only PyTorch. MuJoCo t
 
 ## Planning puzzles
 
-Discrete grid worlds written in pure PyTorch, with no simulator to install. They test long-horizon planning: dead ends, prerequisites, ordered subgoals, momentum and irreversible moves.
+Discrete grid worlds written in pure PyTorch, with no simulator to install. They test long-horizon planning: dead ends, prerequisites, ordered subgoals, momentum and irreversible moves. Each family comes in an easy level and harder ones (`difficulty=`), from a 9x7 maze to a 31x21 braided maze with a 94-step solution.
 
-| Success | Environment | Backend | Task | Notebook |
-|:---:|---|---|---|---|
-| ![Checkpoints-v0 verified success](../assets/envs/success/checkpoints_v0.gif){ width="120" loading=lazy } | `Checkpoints-v0` | PyTorch | Visit two checkpoints in order before reaching the exit | [notebook](../examples/envs/puzzles/checkpoints_v0.ipynb) |
-| ![IceMaze-v0 verified success](../assets/envs/success/icemaze_v0.gif){ width="120" loading=lazy } | `IceMaze-v0` | PyTorch | Slide until blocked; plan stopping positions | [notebook](../examples/envs/puzzles/icemaze_v0.ipynb) |
-| ![KeyDoor-v0 verified success](../assets/envs/success/keydoor_v0.gif){ width="120" loading=lazy } | `KeyDoor-v0` | PyTorch | Collect a key before crossing a locked door | [notebook](../examples/envs/puzzles/keydoor_v0.ipynb) |
-| ![Maze-v0 verified success](../assets/envs/success/maze_v0.gif){ width="120" loading=lazy } | `Maze-v0` | PyTorch | Route around walls and dead ends | [notebook](../examples/envs/puzzles/maze_v0.ipynb) |
-| ![Sokoban-v0 verified success](../assets/envs/success/sokoban_v0.gif){ width="120" loading=lazy } | `Sokoban-v0` | PyTorch | Push a box to a target without trapping it | [notebook](../examples/envs/puzzles/sokoban_v0.ipynb) |
+Every puzzle renders from above (`view="top"`, the default) or from the agent's eyes (`view="first_person"`), a batched raycast along the agent's heading. The heading is the seventh state component and follows the agent's last move; success ignores it.
+
+```python
+from torch_world.envs import make
+
+world = make("MazeExpert-v0", view="first_person")
+```
+
+| Top view | First person | Environment | Backend | Task | Notebook |
+|:---:|:---:|---|---|---|---|
+| ![Checkpoints-v0 verified success](../assets/envs/success/checkpoints_v0.gif){ width="120" loading=lazy } | ![Checkpoints-v0 first-person view](../assets/envs/success/checkpoints_v0_first_person.gif){ width="120" loading=lazy } | `Checkpoints-v0` | PyTorch | Visit two checkpoints in order before reaching the exit | [notebook](../examples/envs/puzzles/checkpoints_v0.ipynb) |
+| ![CheckpointsHard-v0 verified success](../assets/envs/success/checkpointshard_v0.gif){ width="120" loading=lazy } | ![CheckpointsHard-v0 first-person view](../assets/envs/success/checkpointshard_v0_first_person.gif){ width="120" loading=lazy } | `CheckpointsHard-v0` | PyTorch | Visit two checkpoints in distant dead ends of a maze, in order, then exit | — |
+| ![IceMaze-v0 verified success](../assets/envs/success/icemaze_v0.gif){ width="120" loading=lazy } | ![IceMaze-v0 first-person view](../assets/envs/success/icemaze_v0_first_person.gif){ width="120" loading=lazy } | `IceMaze-v0` | PyTorch | Slide until blocked; plan stopping positions | [notebook](../examples/envs/puzzles/icemaze_v0.ipynb) |
+| ![IceMazeHard-v0 verified success](../assets/envs/success/icemazehard_v0.gif){ width="120" loading=lazy } | ![IceMazeHard-v0 first-person view](../assets/envs/success/icemazehard_v0_first_person.gif){ width="120" loading=lazy } | `IceMazeHard-v0` | PyTorch | Slide across a wide rink of scattered blocks to a target | — |
+| ![KeyDoor-v0 verified success](../assets/envs/success/keydoor_v0.gif){ width="120" loading=lazy } | ![KeyDoor-v0 first-person view](../assets/envs/success/keydoor_v0_first_person.gif){ width="120" loading=lazy } | `KeyDoor-v0` | PyTorch | Collect a key before crossing a locked door | [notebook](../examples/envs/puzzles/keydoor_v0.ipynb) |
+| ![KeyDoorHard-v0 verified success](../assets/envs/success/keydoorhard_v0.gif){ width="120" loading=lazy } | ![KeyDoorHard-v0 first-person view](../assets/envs/success/keydoorhard_v0_first_person.gif){ width="120" loading=lazy } | `KeyDoorHard-v0` | PyTorch | Fetch a key from a dead end of a maze, then cross its locked door | — |
+| ![Maze-v0 verified success](../assets/envs/success/maze_v0.gif){ width="120" loading=lazy } | ![Maze-v0 first-person view](../assets/envs/success/maze_v0_first_person.gif){ width="120" loading=lazy } | `Maze-v0` | PyTorch | Route around walls and dead ends | [notebook](../examples/envs/puzzles/maze_v0.ipynb) |
+| ![MazeMedium-v0 verified success](../assets/envs/success/mazemedium_v0.gif){ width="120" loading=lazy } | ![MazeMedium-v0 first-person view](../assets/envs/success/mazemedium_v0_first_person.gif){ width="120" loading=lazy } | `MazeMedium-v0` | PyTorch | Route through a 15x11 maze with a 54-step solution | — |
+| ![MazeHard-v0 verified success](../assets/envs/success/mazehard_v0.gif){ width="120" loading=lazy } | ![MazeHard-v0 first-person view](../assets/envs/success/mazehard_v0_first_person.gif){ width="120" loading=lazy } | `MazeHard-v0` | PyTorch | Route through a 21x15 maze with loops and an 82-step solution | — |
+| ![MazeExpert-v0 verified success](../assets/envs/success/mazeexpert_v0.gif){ width="120" loading=lazy } | ![MazeExpert-v0 first-person view](../assets/envs/success/mazeexpert_v0_first_person.gif){ width="120" loading=lazy } | `MazeExpert-v0` | PyTorch | Route through a 31x21 braided maze with a 94-step solution | — |
+| ![Sokoban-v0 verified success](../assets/envs/success/sokoban_v0.gif){ width="120" loading=lazy } | ![Sokoban-v0 first-person view](../assets/envs/success/sokoban_v0_first_person.gif){ width="120" loading=lazy } | `Sokoban-v0` | PyTorch | Push a box to a target without trapping it | [notebook](../examples/envs/puzzles/sokoban_v0.ipynb) |
+| ![SokobanHard-v0 verified success](../assets/envs/success/sokobanhard_v0.gif){ width="120" loading=lazy } | ![SokobanHard-v0 first-person view](../assets/envs/success/sokobanhard_v0_first_person.gif){ width="120" loading=lazy } | `SokobanHard-v0` | PyTorch | Push a box around pillars to a target without trapping it | — |
 
 ## Control
 

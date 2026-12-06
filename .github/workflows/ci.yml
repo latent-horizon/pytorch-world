@@ -67,7 +67,7 @@ jobs:
         # CPU wheels of torch: a fraction of the size of the default CUDA build.
         run: |
           uv venv
-          uv pip install --torch-backend cpu "torch==${{ matrix.torch }}.*" -e ".[test,examples,action,benchmark,newton,ogbench,ocbench,robodojo,robocasa,notebooks,dmcontrol,metaworld,maniskill]"
+          uv pip install --torch-backend cpu "torch==${{ matrix.torch }}.*" -e ".[test,examples,action,benchmark,newton,ogbench,ocbench,robodojo,robocasa,notebooks,dmcontrol,maniskill]"
       - name: Check the PyTorch version
         run: uv run --no-sync python -c "import torch; assert torch.__version__.startswith('${{ matrix.torch }}.'), torch.__version__"
       - name: Test
@@ -94,6 +94,29 @@ jobs:
         run: |
           uv venv
           uv pip install --torch-backend cpu -e ".[test,myosuite]"
+      - name: Test
+        run: uv run --no-sync pytest -q tests/test_lanes.py
+
+  metaworld:
+    # Meta-World breaks from MuJoCo 3.17, before the benchmark pin, so it runs in its own environment.
+    name: test (metaworld)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MUJOCO_GL: osmesa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - name: Install OSMesa, for headless MuJoCo rendering
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libosmesa6
+      - name: Install
+        run: |
+          uv venv
+          uv pip install --torch-backend cpu -e ".[test,metaworld]"
       - name: Test
         run: uv run --no-sync pytest -q tests/test_lanes.py
 

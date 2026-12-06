@@ -10,6 +10,21 @@ from xml.etree import ElementTree as ET
 
 from torch_world.envs.mjcf_assets import MjcfAttachment
 
+BONE = {
+    "ink": ".086 .086 .119",
+    "navy": ".175 .175 .243",
+    "slate": ".261 .261 .363",
+    "steel": ".35 .361 .475",
+    "pewter": ".439 .484 .564",
+    "mist": ".614 .725 .739",
+    "frost": ".727 .825 .825",
+    "pale": ".839 .897 .897",
+    "paper": ".92 .949 .949",
+    "snow": ".973 .983 .983",
+    "white": "1 1 1",
+}
+"""Stops of matplotlib's bone colormap as MJCF RGB strings, shared by every built-in scene's light theme."""
+
 
 @dataclass(frozen=True)
 class Scene:
@@ -44,17 +59,25 @@ class Scene:
     def xml(self) -> str:
         xml = f'''<mujoco model="torch_world_task">
           <compiler angle="radian"/><option timestep="0.002" gravity="{self.gravity}" integrator="implicitfast"/>
-          <default><joint damping="0.1" armature="0.01"/><geom friction="0.7 0.01 0.001" density="500" rgba="0.2 0.5 0.75 1"/>
-            <motor ctrllimited="true" ctrlrange="-1 1"/><position ctrllimited="true"/></default>
+          <default><joint damping="0.1" armature="0.01"/><geom friction="0.7 0.01 0.001" density="500" material="robot"/>
+            <motor ctrllimited="true" ctrlrange="-1 1"/><position ctrllimited="true"/>
+            <default class="decor"><geom contype="0" conaffinity="0" material="decor"/></default></default>
           <asset>
-            <texture type="skybox" builtin="gradient" rgb1=".85 .9 .96" rgb2=".98 .99 1" width="512" height="3072"/>
-            <texture name="floor" type="2d" builtin="checker" rgb1=".87 .89 .91" rgb2=".94 .95 .96" width="512" height="512"/>
-            <material name="floor" texture="floor" texrepeat="8 8" reflectance=".08"/>
+            <texture type="skybox" builtin="gradient" rgb1="{BONE["white"]}" rgb2="{BONE["pale"]}" width="512" height="3072"/>
+            <texture name="floor" type="2d" builtin="checker" rgb1="{BONE["snow"]}" rgb2="{BONE["paper"]}"
+              mark="edge" markrgb="{BONE["frost"]}" width="512" height="512"/>
+            <material name="floor" texture="floor" texrepeat="10 10" reflectance=".05" emission=".6"/>
+            <material name="robot" rgba="{BONE["slate"]} 1" specular=".4" shininess=".6"/>
+            <material name="accent" rgba="{BONE["pewter"]} 1" specular=".4" shininess=".6"/>
+            <material name="object" rgba="{BONE["ink"]} 1" specular=".5" shininess=".7"/>
+            <material name="fixture" rgba="{BONE["mist"]} 1" specular=".2" shininess=".3"/>
+            <material name="decor" rgba="{BONE["frost"]} 1" specular=".1" shininess=".2"/>
+            <material name="mat" rgba="{BONE["pale"]} 1" reflectance="0"/>
           </asset>
-          <visual><rgba haze=".93 .95 .98 1"/><map znear=".01"/></visual>
+          <visual><rgba haze="{BONE["snow"]} 1"/><map znear=".01"/></visual>
           <worldbody><light directional="{str(self.directional_light).lower()}" pos="-2 -3 5" dir=".3 .3 -1" diffuse=".6 .6 .6"/>
-          <light directional="{str(self.directional_light).lower()}" pos="2 1 3" dir="-.3 -.2 -1" diffuse=".2 .2 .2" castshadow="false"/>
-          <geom type="plane" size="5 5 .1" friction=".01 .001 .001" material="floor" rgba="1 1 1 1"/>
+          <light directional="{str(self.directional_light).lower()}" pos="2 1 3" dir="-.3 -.2 -1" diffuse=".25 .25 .25" castshadow="false"/>
+          <geom type="plane" size="5 5 .1" friction=".01 .001 .001" material="floor"/>
           {self.bodies}</worldbody>
           <actuator>{self.actuators}</actuator></mujoco>'''
         if not self.attachments:
@@ -69,6 +92,21 @@ class Scene:
         return {name: data for attachment in self.attachments for name, data in attachment.assets().items()}
 
 
+def decor(geom: str, **attributes: str) -> str:
+    """A static, non-colliding world geom; it changes neither dynamics nor camera framing."""
+    extra = "".join(f' {key}="{value}"' for key, value in attributes.items())
+    return f'<geom class="decor" type="{geom}"{extra}/>'
+
+
+def gantry_frame(top: float = 1.05) -> str:
+    """Posts and rails of an overhead Cartesian gantry around the workspace."""
+    posts = "".join(
+        decor("cylinder", fromto=f"{x} {y} 0 {x} {y} {top}", size=".025") for x in (-0.75, 0.85) for y in (-0.65, 0.65)
+    )
+    rails = "".join(decor("box", pos=f".05 {y} {top}", size=".82 .02 .02") for y in (-0.65, 0.65))
+    return posts + rails
+
+
 def motor(joint: str, gear: float) -> str:
     return f'<motor joint="{joint}" gear="{gear}"/>'
 
@@ -79,13 +117,15 @@ def servo(joint: str, lower: float, upper: float, kp: float = 500) -> str:
 
 def cartpole(double=False):
     second = (
-        '<body pos="0 0 .6"><joint name="elbow" axis="0 1 0"/><geom type="capsule" fromto="0 0 0 0 0 .6" size=".035"/></body>'
+        '<body pos="0 0 .6"><joint name="elbow" axis="0 1 0"/><geom type="capsule" fromto="0 0 0 0 0 .6" size=".035" material="accent"/></body>'
         if double
         else ""
     )
     body = f"""<body pos="0 0 .8"><joint name="cart" type="slide" axis="1 0 0" range="-1.8 1.8"/>
     <geom type="box" size=".15 .12 .08"/><body><joint name="pole" axis="0 1 0"/>
-    <geom type="capsule" fromto="0 0 0 0 0 .6" size=".035"/>{second}</body></body>"""
+    <geom type="capsule" fromto="0 0 0 0 0 .6" size=".035" material="accent"/>{second}</body></body>"""
+    body += decor("capsule", fromto="-1.95 .16 .8 1.95 .16 .8", size=".015")
+    body += "".join(decor("cylinder", fromto=f"{x} .16 0 {x} .16 .8", size=".03") for x in (-1.95, 1.95))
     # The hinge starts near upright for double-pole stabilization; single pole swings up.
     initial = (0.0, 0.3, -0.3) if double else (0.0, 2.7)
     n = len(initial)
@@ -95,8 +135,10 @@ def cartpole(double=False):
 def reaction_wheel():
     return Scene(
         """<body pos="0 0 .8"><joint name="pole" axis="0 1 0"/>
-      <geom type="capsule" fromto="0 0 0 0 0 .6" size=".04"/><body pos="0 0 .6"><joint name="wheel" axis="0 1 0"/>
-      <geom type="cylinder" size=".15 .04" euler="1.5708 0 0"/></body></body>""",
+      <geom type="capsule" fromto="0 0 0 0 0 .6" size=".04" material="accent"/><body pos="0 0 .6"><joint name="wheel" axis="0 1 0"/>
+      <geom type="cylinder" size=".15 .04" euler="1.5708 0 0"/></body></body>"""
+        + decor("cylinder", fromto="0 .1 0 0 .1 .8", size=".035")
+        + decor("cylinder", pos="0 .1 .01", size=".18 .01"),
         motor("wheel", 2),
         (2.8, 0.0),
         (0.0, 0.0),
@@ -109,8 +151,10 @@ def reaction_wheel():
 def ball_plate():
     return Scene(
         """<body pos="0 0 .7"><joint name="roll" axis="1 0 0" range="-.2 .2"/><joint name="pitch" axis="0 1 0" range="-.2 .2"/>
-      <geom type="box" size=".5 .5 .025"/><body pos="0 0 .065"><joint name="x" type="slide" axis="1 0 0"/><joint name="y" type="slide" axis="0 1 0"/>
-      <geom type="sphere" size=".04" rgba=".98 .39 .08 1" friction=".02 .001 .001"/></body></body>""",
+      <geom type="box" size=".5 .5 .025" material="fixture"/><body pos="0 0 .065"><joint name="x" type="slide" axis="1 0 0"/><joint name="y" type="slide" axis="0 1 0"/>
+      <geom type="sphere" size=".04" material="object" friction=".02 .001 .001"/></body></body>"""
+        + decor("cylinder", fromto="0 0 0 0 0 .6", size=".05")
+        + decor("cylinder", pos="0 0 .01", size=".25 .01"),
         servo("roll", -0.2, 0.2) + servo("pitch", -0.2, 0.2),
         (0.0, 0.0, -0.25, 0.2),
         (0.0, 0.0, 0.2, -0.2),
@@ -121,13 +165,17 @@ def ball_plate():
 
 def quadrotor(payload=False):
     load = (
-        """<body pos="0 0 -.05"><joint name="cable" axis="0 1 0"/><geom type="capsule" fromto="0 0 0 0 0 -.45" size=".01" mass=".02"/>
-      <geom type="sphere" pos="0 0 -.45" size=".06" mass=".15"/></body>"""
+        """<body pos="0 0 -.05"><joint name="cable" axis="0 1 0"/><geom type="capsule" fromto="0 0 0 0 0 -.45" size=".01" mass=".02" material="decor"/>
+      <geom type="sphere" pos="0 0 -.45" size=".06" mass=".15" material="object"/></body>"""
         if payload
         else ""
     )
+    rotors = "".join(
+        decor("cylinder", pos=f"{x} 0 .045", size=".09 .006", mass="0", material="accent") for x in (-0.22, 0.22)
+    )
     body = f"""<body pos="0 0 1"><joint name="x" type="slide" axis="1 0 0"/><joint name="z" type="slide" axis="0 0 1"/><joint name="pitch" axis="0 1 0"/>
-      <geom type="box" size=".25 .06 .03" mass=".6"/><site name="left" pos="-.22 0 0"/><site name="right" pos=".22 0 0"/>{load}</body>"""
+      <geom type="box" size=".25 .06 .03" mass=".6"/><site name="left" pos="-.22 0 0"/><site name="right" pos=".22 0 0"/>
+      {rotors}{load}</body>"""
     controls = "".join(
         f'<general site="{s}" gear="0 0 1 0 0 0" ctrllimited="true" ctrlrange="0 8"/>' for s in ("left", "right")
     )
@@ -148,9 +196,11 @@ def quadrotor(payload=False):
 def parking():
     body = """<body pos="0 0 .12"><joint name="x" type="slide" axis="1 0 0"/><joint name="y" type="slide" axis="0 1 0"/><joint name="yaw" axis="0 0 1"/>
       <geom type="box" size=".22 .13 .07" mass="2"/><geom type="sphere" pos=".16 0 -.08" size=".04" friction=".001 .001 .001"/>
-      <body pos="0 .16 0"><joint name="left" axis="0 1 0"/><geom type="cylinder" size=".12 .025" euler="1.5708 0 0"/></body>
-      <body pos="0 -.16 0"><joint name="right" axis="0 1 0"/><geom type="cylinder" size=".12 .025" euler="1.5708 0 0"/></body></body>
-      <geom type="box" pos=".65 .38 .15" size=".4 .05 .15"/><geom type="box" pos=".65 -.38 .15" size=".4 .05 .15"/>"""
+      <body pos="0 .16 0"><joint name="left" axis="0 1 0"/><geom type="cylinder" size=".12 .025" euler="1.5708 0 0" material="accent"/></body>
+      <body pos="0 -.16 0"><joint name="right" axis="0 1 0"/><geom type="cylinder" size=".12 .025" euler="1.5708 0 0" material="accent"/></body></body>
+      <geom type="box" pos=".65 .38 .15" size=".4 .05 .15" material="fixture"/><geom type="box" pos=".65 -.38 .15" size=".4 .05 .15" material="fixture"/>"""
+    body += decor("box", pos=".65 0 .001", size=".4 .3 .001", material="mat")
+    body += "".join(decor("box", pos=f".65 {y} .002", size=".4 .012 .001", material="object") for y in (-0.3, 0.3))
     return Scene(
         body,
         motor("left", 2) + motor("right", 2),
@@ -165,9 +215,10 @@ def parking():
 def hopper():
     body = """<body pos="0 0 .9"><joint name="x" type="slide" axis="1 0 0"/><joint name="z" type="slide" axis="0 0 1"/><joint name="pitch" axis="0 1 0"/>
       <geom type="capsule" fromto="0 0 0 0 0 .3" size=".08"/><body><joint name="hip" axis="0 1 0" range="-1 1"/>
-      <geom type="capsule" fromto="0 0 0 0 0 -.35" size=".05"/><body pos="0 0 -.35"><joint name="knee" axis="0 1 0" range="-1.8 .1"/>
-      <geom type="capsule" fromto="0 0 0 0 0 -.4" size=".04"/><geom type="sphere" pos="0 0 -.4" size=".07"/></body></body></body>
-      <geom type="box" pos=".55 0 .1" size=".08 .4 .1"/>"""
+      <geom type="capsule" fromto="0 0 0 0 0 -.35" size=".05" material="accent"/><body pos="0 0 -.35"><joint name="knee" axis="0 1 0" range="-1.8 .1"/>
+      <geom type="capsule" fromto="0 0 0 0 0 -.4" size=".04" material="accent"/><geom type="sphere" pos="0 0 -.4" size=".07"/></body></body></body>
+      <geom type="box" pos=".55 0 .1" size=".08 .4 .1" material="fixture"/>"""
+    body += decor("box", pos=".5 0 .001", size="1.2 .4 .001", material="mat")
     return Scene(
         body,
         motor("hip", 30) + motor("knee", 30),
@@ -182,8 +233,9 @@ def hopper():
 def arm(spatial=False):
     root = '<joint name="yaw" axis="0 0 1"/>' if spatial else ""
     body = f"""<body pos="0 0 .6">{root}<joint name="shoulder" axis="0 1 0"/><geom type="capsule" fromto="0 0 0 .4 0 0" size=".04"/>
-      <body pos=".4 0 0"><joint name="elbow" axis="0 1 0"/><geom type="capsule" fromto="0 0 0 .35 0 0" size=".035"/></body></body>
-      <geom type="box" pos=".4 0 .25" size=".08 .12 .25"/>"""
+      <body pos=".4 0 0"><joint name="elbow" axis="0 1 0"/><geom type="capsule" fromto="0 0 0 .35 0 0" size=".035" material="accent"/></body></body>
+      <geom type="box" pos=".4 0 .25" size=".08 .12 .25" material="fixture"/>"""
+    body += decor("cylinder", fromto="0 0 0 0 0 .55", size=".06") + decor("cylinder", pos="0 0 .01", size=".2 .01")
     joints = ("yaw", "shoulder", "elbow") if spatial else ("shoulder", "elbow")
     n = len(joints)
     return Scene(
@@ -200,13 +252,15 @@ def arm(spatial=False):
 def pusher(mode="push"):
     friction = ".03 .001 .001" if mode == "slide" else ".6 .01 .001"
     gate = (
-        '<geom type="box" pos=".25 .38 .15" size=".04 .22 .15"/><geom type="box" pos=".25 -.38 .15" size=".04 .22 .15"/>'
+        '<geom type="box" pos=".25 .38 .15" size=".04 .22 .15" material="fixture"/>'
+        '<geom type="box" pos=".25 -.38 .15" size=".04 .22 .15" material="fixture"/>'
         if mode == "gate"
         else ""
     )
     body = f'''<body pos="0 0 .1"><joint name="hand_x" type="slide" axis="1 0 0" range="-.7 .8"/><joint name="hand_y" type="slide" axis="0 1 0" range="-.6 .6"/>
       <geom type="cylinder" size=".06 .1"/></body><body pos="0 0 .06"><joint name="object_x" type="slide" axis="1 0 0"/><joint name="object_y" type="slide" axis="0 1 0"/>
-      <joint name="object_z" type="slide" axis="0 0 1"/><joint name="object_yaw" axis="0 0 1"/><geom type="box" size=".08 .08 .06" friction="{friction}" rgba=".85 .45 .15 1"/></body>{gate}'''
+      <joint name="object_z" type="slide" axis="0 0 1"/><joint name="object_yaw" axis="0 0 1"/><geom type="box" size=".08 .08 .06" friction="{friction}" material="object"/></body>{gate}'''
+    body += decor("box", pos=".3 0 .001", size="1.15 .7 .001", material="mat")
     return Scene(
         body,
         servo("hand_x", -0.7, 0.8) + servo("hand_y", -0.6, 0.6),
@@ -220,7 +274,7 @@ def pusher(mode="push"):
 def gantry(tool, extra, initial, target, indices, tolerance):
     """Cartesian tool driven by physical position actuators, with contact-only objects."""
     body = f"""<body pos="0 0 .5"><joint name="x" type="slide" axis="1 0 0" range="-.6 .7"/><joint name="y" type="slide" axis="0 1 0" range="-.5 .5"/>
-      <joint name="z" type="slide" axis="0 0 1" range="-.45 .4"/>{tool}</body>{extra}"""
+      <joint name="z" type="slide" axis="0 0 1" range="-.45 .4"/>{tool}</body>{extra}{gantry_frame()}"""
     controls = servo("x", -0.6, 0.7) + servo("y", -0.5, 0.5) + servo("z", -0.45, 0.4)
     return Scene(body, controls, initial, target, indices, tolerance)
 
@@ -228,7 +282,7 @@ def gantry(tool, extra, initial, target, indices, tolerance):
 def peg():
     tool = '<geom type="cylinder" pos="0 0 -.12" size=".025 .12"/>'
     fixture = "".join(
-        f'<geom type="box" pos="{x} {y} .08" size="{sx} {sy} .08"/>'
+        f'<geom type="box" pos="{x} {y} .08" size="{sx} {sy} .08" material="fixture"/>'
         for x, y, sx, sy in (
             (0.3, 0.13, 0.16, 0.09),
             (0.3, -0.13, 0.16, 0.09),
@@ -241,15 +295,16 @@ def peg():
 
 def drawer():
     tool = '<geom type="box" pos="0 0 -.08" size=".025 .025 .08"/>'
-    fixture = """<geom type="box" pos=".45 0 .12" size=".2 .25 .12"/><body pos=".3 0 .3"><joint name="drawer" type="slide" axis="1 0 0" range="-.4 0" damping="2"/>
-      <geom type="box" size=".18 .2 .03"/><geom type="box" pos="-.2 0 .06" size=".02 .08 .04"/></body>"""
+    fixture = """<geom type="box" pos=".45 0 .12" size=".2 .25 .12" material="fixture"/><body pos=".3 0 .3"><joint name="drawer" type="slide" axis="1 0 0" range="-.4 0" damping="2"/>
+      <geom type="box" size=".18 .2 .03" material="object"/><geom type="box" pos="-.2 0 .06" size=".02 .08 .04" material="accent"/></body>"""
     return gantry(tool, fixture, (-0.25, 0.0, 0.0, 0.0), (-0.35, 0.0, -0.08, -0.35), (3,), (0.04,))
 
 
 def door():
     tool = '<geom type="sphere" size=".05"/>'
     fixture = """<body pos=".3 -.25 .3"><joint name="door" axis="0 0 1" range="0 1.6" damping=".3"/>
-      <geom type="box" pos="0 .25 0" size=".025 .25 .3"/><geom type="sphere" pos="-.06 .43 .12" size=".04"/></body>"""
+      <geom type="box" pos="0 .25 0" size=".025 .25 .3" material="object"/><geom type="sphere" pos="-.06 .43 .12" size=".04" material="accent"/></body>
+      """ + decor("box", pos=".3 -.29 .3", size=".03 .03 .3", material="fixture")
     return gantry(tool, fixture, (-0.3, 0.1, 0.0, 0.0), (0.1, 0.1, 0.0, 1.3), (3,), (0.12,))
 
 
@@ -264,8 +319,9 @@ def grasp(stack=False):
       <body name="gripper_mount" quat="0 1 0 0"/>
     </body>"""
     extra = """<body name="block" pos="0 0 .03"><freejoint name="object"/>
-      <geom name="block" type="box" size=".03 .03 .03" mass=".08" rgba=".85 .45 .15 1" friction="2 .01 .001"/></body>"""
-    extra += '<geom type="box" pos=".4 0 .08" size=".07 .07 .08" rgba=".8 .5 .2 1"/>' if stack else ""
+      <geom name="block" type="box" size=".03 .03 .03" mass=".08" material="object" friction="2 .01 .001"/></body>"""
+    extra += '<geom type="box" pos=".4 0 .08" size=".07 .07 .08" material="fixture"/>' if stack else ""
+    extra += decor("box", pos=".2 0 .001", size=".6 .45 .001", material="mat") + gantry_frame(0.95)
     height = 0.19 if stack else 0.03
     robot = (0.0,) * 11
     return Scene(

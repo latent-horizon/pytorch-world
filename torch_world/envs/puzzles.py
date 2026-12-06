@@ -6,30 +6,149 @@ from torch_world.envs.benchmark import BenchmarkEnv, Transition
 
 # # wall, A agent, G goal, K key, D door, B box, 1/2 ordered checkpoints.
 LEVELS = {
-    "maze": ("#########", "#A..#..G#", "#.#.#.#.#", "#.#...#.#", "#.#####.#", "#.......#", "#########"),
-    "key_door": ("#########", "#A..#..G#", "#...D...#", "#...#...#", "#.K.#...#", "#...#...#", "#########"),
-    "sokoban": ("#########", "#.......#", "#..A....#", "#..B.G..#", "#.......#", "#.......#", "#########"),
-    "ice": ("#########", "#A.....##", "#..#....#", "#.......#", "#....#..#", "#......G#", "#########"),
-    "checkpoints": ("#########", "#A..#..G#", "#...#...#", "#.......#", "#.1.#.2.#", "#...#...#", "#########"),
+    "maze": {
+        "easy": ("#########", "#A..#..G#", "#.#.#.#.#", "#.#...#.#", "#.#####.#", "#.......#", "#########"),
+        "medium": (
+            "###############",
+            "#A....#.......#",
+            "#####.#.#####.#",
+            "#...#.#...#...#",
+            "#.#.#.#####.#.#",
+            "#.#...#.....#.#",
+            "#.#####.#####.#",
+            "#.#.....#...#.#",
+            "#.###.###.#.#.#",
+            "#.....#G..#...#",
+            "###############",
+        ),
+        "hard": (
+            "#####################",
+            "#A#................G#",
+            "#.#.#.#.#############",
+            "#.#.#...............#",
+            "#.###########.#####.#",
+            "#...#.......#...#...#",
+            "###.#.#####.#####.#.#",
+            "#.#...#.....#...#...#",
+            "#.#####.#####.#.#.#.#",
+            "#.....#.......#.#.#.#",
+            "#.#####.#.#####.###.#",
+            "#.#...#...#...#...#.#",
+            "#.#.#.#####.#.###.#.#",
+            "#...#.......#.......#",
+            "#####################",
+        ),
+        "expert": (
+            "###############################",
+            "#A#.........#.........#.......#",
+            "#.###.#####.#.#######.#.#.#.###",
+            "#.#...#.....#...#...#.....#...#",
+            "#.#.###.#########.#.#.###.###.#",
+            "#.#...#.............#.......#.#",
+            "#.###.#######.#####.#.#####.#.#",
+            "#.....#.....#.......#.......#.#",
+            "#######.#.###.#############.#.#",
+            "#.#...#.#.....#.......#.....#.#",
+            "#.#.#.#.###.#######.#.#######.#",
+            "#...#.#.#...........#...#.....#",
+            "#####.#.#.#.#.#####.###.#.#####",
+            "#.....#.......#.........#.....#",
+            "#.#############.#############.#",
+            "#.............#.....#.........#",
+            "#.###.#######.#####.#.#.#####.#",
+            "#.#.........#...#...#.#.#...#.#",
+            "#.#.###.###.#####.#####.#.###.#",
+            "#.#.......#.............#....G#",
+            "###############################",
+        ),
+    },
+    "key_door": {
+        "easy": ("#########", "#A..#..G#", "#...D...#", "#...#...#", "#.K.#...#", "#...#...#", "#########"),
+        "hard": (
+            "###############",
+            "#A....#.......#",
+            "#####.#.#####.#",
+            "#...#.#.#G#...#",
+            "#.#.#.#.#.#.#.#",
+            "#K#.#.#...#.#.#",
+            "###.#.#####D###",
+            "#...#.....#...#",
+            "#.#######.###.#",
+            "#.............#",
+            "###############",
+        ),
+    },
+    "sokoban": {
+        "easy": ("#########", "#.......#", "#..A....#", "#..B.G..#", "#.......#", "#.......#", "#########"),
+        "hard": (
+            "##########",
+            "#...#....#",
+            "#....#...#",
+            "#.B.#.G.##",
+            "##....#..#",
+            "#A.......#",
+            "#........#",
+            "##########",
+        ),
+    },
+    "ice": {
+        "easy": ("#########", "#A.....##", "#..#....#", "#.......#", "#....#..#", "#......G#", "#########"),
+        "hard": (
+            "#############",
+            "#.........#.#",
+            "#A...#..G...#",
+            "#.....#.....#",
+            "#..........##",
+            "#....#......#",
+            "#...##..#...#",
+            "#.......#...#",
+            "#############",
+        ),
+    },
+    "checkpoints": {
+        "easy": ("#########", "#A..#..G#", "#...#...#", "#.......#", "#.1.#.2.#", "#...#...#", "#########"),
+        "hard": (
+            "###############",
+            "#A#G..........#",
+            "#.###.#####.###",
+            "#...#....1#...#",
+            "###.#.#######.#",
+            "#2#.#.#...#...#",
+            "#.#.###.#.#.#.#",
+            "#.#.........#.#",
+            "#.###########.#",
+            "#.............#",
+            "###############",
+        ),
+    },
 }
+DIRECTIONS = ((1, 0), (0, 1), (-1, 0), (0, -1))
+VIEWS = ("top", "first_person")
 
 
 class PlanningPuzzle(BenchmarkEnv):
     """Grid navigation, key/door, box pushing, ice momentum or ordered visits.
 
     Two normalized action components choose the dominant cardinal direction;
-    magnitudes below 0.5 wait. Coordinates are (x,y). State is
-    (agent_x, agent_y, has_key, checkpoint_count, box_x, box_y).
-    ``level`` accepts an ASCII map to define a new puzzle without new code.
+    magnitudes below 0.5 wait. Coordinates are (x,y), with y pointing down the map.
+    State is (agent_x, agent_y, has_key, checkpoint_count, box_x, box_y, heading):
+    ``heading`` indexes ``DIRECTIONS`` (east, south, west, north) and turns to the
+    last move that changed the agent's cell; success ignores it.
+    ``difficulty`` picks a built-in map from ``LEVELS[task]`` ("easy" and "hard",
+    plus "medium" and "expert" mazes); ``level`` accepts an ASCII map to define a
+    new puzzle without new code. ``view="top"`` renders the whole map from above;
+    ``view="first_person"`` raycasts what the agent sees along its heading.
     """
 
-    action_dim, state_dim, radius = 2, 6, 0.0
+    action_dim, state_dim, radius = 2, 7, 0.0
 
     def __init__(
         self,
         task="maze",
         *,
+        difficulty="easy",
         level=None,
+        view="top",
         batch_size=1,
         size=None,
         device=None,
@@ -40,9 +159,13 @@ class PlanningPuzzle(BenchmarkEnv):
         super().__init__(batch_size, size, device, max_episode_steps, quality=quality, render_size=render_size)
         if task not in LEVELS:
             raise ValueError(f"Unknown puzzle {task!r}; choose from {tuple(LEVELS)}")
+        if difficulty not in LEVELS[task]:
+            raise ValueError(f"Unknown {task} difficulty {difficulty!r}; choose from {tuple(LEVELS[task])}")
+        if view not in VIEWS:
+            raise ValueError(f"view must be one of {VIEWS}")
         self._sprite_cache = {}
-        self.task = task
-        self.level = tuple(level or LEVELS[task])
+        self.task, self.difficulty, self.view = task, difficulty, view
+        self.level = tuple(level or LEVELS[task][difficulty])
         if len(self.level) < 3 or len(set(map(len, self.level))) != 1:
             raise ValueError("level must be a rectangular map with at least three rows")
         self.height, self.width = len(self.level), len(self.level[0])
@@ -65,7 +188,7 @@ class PlanningPuzzle(BenchmarkEnv):
         self.key = cells.get("K", [None])[0]
         self.door = cells.get("D", [None])[0]
         self.checkpoints = [cells[c][0] for c in "12" if c in cells]
-        self.initial = (*cells["A"][0], 0, 0, *cells.get("B", [(-1, -1)])[0])
+        self.initial = (*cells["A"][0], 0, 0, *cells.get("B", [(-1, -1)])[0], self._facing(cells["A"][0]))
         self.state = torch.tensor(self.initial, dtype=torch.float32, device=self.device).repeat(batch_size, 1)
         self.goal = self.state.clone()
         self.goal[:, :2] = torch.tensor(self.target, device=self.device)
@@ -81,6 +204,12 @@ class PlanningPuzzle(BenchmarkEnv):
             if standing is None:
                 raise ValueError("Sokoban goal needs an adjacent free cell for a valid GT configuration")
             self.goal[:, :2] = torch.tensor(standing, device=self.device)
+        self.goal[:, 6] = self._facing(tuple(self.goal[0, :2].long().tolist()))
+
+    def _facing(self, xy):
+        """Heading toward the first open neighbour, so the agent starts looking along a corridor."""
+        x, y = xy
+        return next((i for i, (dx, dy) in enumerate(DIRECTIONS) if (x + dx, y + dy) not in self.walls), 0)
 
     def _free(self, xy, key):
         x, y = xy
@@ -88,7 +217,8 @@ class PlanningPuzzle(BenchmarkEnv):
 
     def advance(self, state, direction):
         """Pure integer dynamics, useful for contributor level validation/search."""
-        x, y, key, progress, bx, by = map(int, state)
+        x, y, key, progress, bx, by, heading = map(int, state)
+        start = x, y
         dx, dy = direction
         for _ in range(max(self.width, self.height) if self.task == "ice" else 1):
             nx, ny = x + dx, y + dy
@@ -104,7 +234,9 @@ class PlanningPuzzle(BenchmarkEnv):
                 progress += 1
             if (x, y) == self.target:
                 break
-        return x, y, key, progress, bx, by
+        if (x, y) != start:
+            heading = DIRECTIONS.index((dx, dy))
+        return x, y, key, progress, bx, by, heading
 
     def reference_policy(self):
         from torch_world.envs.references import ActionSequence, puzzle_actions
@@ -127,8 +259,9 @@ class PlanningPuzzle(BenchmarkEnv):
                 not self._free(tuple(row[:2]), row[2])
                 or row[2] not in (0, 1)
                 or not 0 <= row[3] <= len(self.checkpoints)
+                or not 0 <= row[6] < len(DIRECTIONS)
             ):
-                raise ValueError("Invalid puzzle position, key or checkpoint state")
+                raise ValueError("Invalid puzzle position, key, checkpoint or heading state")
             if self.task == "sokoban" and (not self._free(tuple(row[4:6]), row[2]) or row[:2] == row[4:6]):
                 raise ValueError("Invalid box position")
         self.state = state.clone()
@@ -146,6 +279,7 @@ class PlanningPuzzle(BenchmarkEnv):
     def _advance_batch(self, state, direction, moving):
         """Vectorized lanes; only ice's sequential slide requires repeated updates."""
         state = state.clone()
+        start = state[:, :2].clone()
         for _ in range(max(self.width, self.height) if self.task == "ice" else 1):
             next_xy = state[:, :2] + direction
             moving = moving & self._free_batch(next_xy, state[:, 2])
@@ -162,6 +296,9 @@ class PlanningPuzzle(BenchmarkEnv):
                 reached = (state[:, :2] == torch.tensor(checkpoint, device=self.device)).all(-1)
                 state[:, 3] += reached & (state[:, 3] == j)
             moving &= (state[:, :2] != torch.tensor(self.target, device=self.device)).any(-1)
+        heading = (direction[:, 0] < 0) * 2 + (direction[:, 1] > 0) + (direction[:, 1] < 0) * 3
+        moved = (state[:, :2] != start).any(-1)
+        state[:, 6] = torch.where(moved, heading.to(state.dtype), state[:, 6])
         return state
 
     @staticmethod
@@ -205,11 +342,16 @@ class PlanningPuzzle(BenchmarkEnv):
         return self.state.clone(), self.goal.clone()
 
     def _render_at(self, state, size):
-        from torch_world.envs.puzzle_rendering import render_puzzle
+        from torch_world.envs.puzzle_rendering import render_first_person, render_puzzle
 
         state = self.state if state is None else torch.as_tensor(state, device=self.device)
-        # Bound temporary sprite buffers during offline dataset enumeration.
-        return torch.cat([render_puzzle(self, chunk, size) for chunk in state.split(128)])
+        renderer, chunk = (render_puzzle, 128) if self.view == "top" else (render_first_person, 32)
+        # Bound temporary buffers during offline dataset enumeration.
+        return torch.cat([renderer(self, part, size) for part in state.split(chunk)])
+
+    @property
+    def render_settings(self):
+        return {**super().render_settings, "view": self.view}
 
     def render(self, state=None):
         return self._render_at(state, self.size)
