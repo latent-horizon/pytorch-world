@@ -7,7 +7,6 @@
 
 <p align="center">
   <b>World models for PyTorch.</b><br>
-  Shared layers, objectives, planners and environments, so a new model is a short file and models are easy to compare.
 </p>
 
 <p align="center">
