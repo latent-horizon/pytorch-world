@@ -1,6 +1,7 @@
 """Contract, dynamics and integration tests for the expanded task catalogue."""
 
 import importlib.util
+import re
 import subprocess
 import sys
 from collections import deque
@@ -52,7 +53,10 @@ def test_contributor_registration_and_task_override():
     assert "max_episode_steps" not in get_spec(id).kwargs
 
 
-@pytest.mark.parametrize("id", ["Maze-v0", "KeyDoor-v0", "Sokoban-v0", "IceMaze-v0", "Checkpoints-v0"])
+PUZZLES = [s.id for s in list_envs(category="puzzles")]
+
+
+@pytest.mark.parametrize("id", PUZZLES)
 def test_puzzles_are_solvable_and_terminal_states_absorb(id):
     env = make(id, size=18)
     path = solve(env)
@@ -70,16 +74,71 @@ def test_puzzles_are_solvable_and_terminal_states_absorb(id):
 def test_prerequisites_box_deadlock_and_ice_dynamics():
     key = make("KeyDoor-v0")
     # Crossing the doorway is impossible before acquiring the key.
-    assert key.advance((3, 2, 0, 0, -1, -1), (1, 0))[:2] == (3, 2)
-    assert key.advance((3, 2, 1, 0, -1, -1), (1, 0))[:2] == (4, 2)
-    assert key.advance((2, 3, 0, 0, -1, -1), (0, 1))[2] == 1
+    assert key.advance((3, 2, 0, 0, -1, -1, 0), (1, 0))[:2] == (3, 2)
+    assert key.advance((3, 2, 1, 0, -1, -1, 0), (1, 0))[:2] == (4, 2)
+    assert key.advance((2, 3, 0, 0, -1, -1, 0), (0, 1))[2] == 1
     box = make("Sokoban-v0")
-    assert box.advance((2, 1, 0, 0, 1, 1), (-1, 0)) == (2, 1, 0, 0, 1, 1)
+    assert box.advance((2, 1, 0, 0, 1, 1, 0), (-1, 0)) == (2, 1, 0, 0, 1, 1, 0)
     ice = make("IceMaze-v0")
     assert ice.advance(ice.initial, (1, 0))[:2] == (6, 1)
     checkpoints = make("Checkpoints-v0")
-    assert checkpoints.advance((6, 3, 0, 0, -1, -1), (0, 1))[3] == 0
-    assert checkpoints.advance((6, 3, 0, 1, -1, -1), (0, 1))[3] == 2
+    assert checkpoints.advance((6, 3, 0, 0, -1, -1, 0), (0, 1))[3] == 0
+    assert checkpoints.advance((6, 3, 0, 1, -1, -1, 0), (0, 1))[3] == 2
+
+
+def test_heading_follows_moves_and_blocked_moves_change_nothing():
+    maze = make("Maze-v0")
+    assert maze.initial[6] == 0
+    assert maze.advance(maze.initial, (0, 1))[6] == 1
+    assert maze.advance(maze.initial, (-1, 0)) == maze.initial
+    states = torch.tensor([maze.initial, maze.initial], dtype=torch.float32)
+    moved = maze._advance_batch(states, torch.tensor([[0.0, 1.0], [-1.0, 0.0]]), torch.ones(2, dtype=torch.bool))
+    assert moved[:, 6].tolist() == [1, 0]
+
+
+def test_harder_levels_need_longer_plans():
+    from torch_world.envs.references import puzzle_actions
+
+    for easy, harder in [
+        ("Maze-v0", "MazeMedium-v0"),
+        ("MazeMedium-v0", "MazeHard-v0"),
+        ("MazeHard-v0", "MazeExpert-v0"),
+        ("KeyDoor-v0", "KeyDoorHard-v0"),
+        ("Sokoban-v0", "SokobanHard-v0"),
+        ("IceMaze-v0", "IceMazeHard-v0"),
+        ("Checkpoints-v0", "CheckpointsHard-v0"),
+    ]:
+        easy_env, hard_env = make(easy, size=8), make(harder, size=8)
+        hard_plan = puzzle_actions(hard_env)
+        assert len(hard_plan) > len(puzzle_actions(easy_env))
+        assert len(hard_plan) <= hard_env.max_episode_steps
+
+
+@pytest.mark.parametrize("id", ["Maze-v0", "KeyDoor-v0", "Sokoban-v0"])
+def test_first_person_view_follows_heading_and_shows_the_scene(id):
+    top, first = make(id, size=16), make(id, size=16, view="first_person")
+    assert first.render_settings["view"] == "first_person"
+    states = torch.tensor([first.initial] * 4, dtype=torch.float32)
+    states[:, 6] = torch.arange(4)
+    frames = first.render(states)
+    assert frames.shape == (4, 3, 16, 16) and 0 <= frames.min() <= frames.max() <= 1
+    assert all(not torch.allclose(frames[i], frames[j]) for i in range(4) for j in range(i + 1, 4))
+    assert not torch.allclose(first.render(states[:1]), top.render(states[:1]))
+    assert torch.equal(first.render(states[:2]), first.render(states)[:2])
+
+
+def test_first_person_sees_the_goal_tile_down_a_corridor():
+    env = make("Maze-v0", size=32, view="first_person", level=("#######", "#A...G#", "#######"))
+    looking = env.render()[0]
+    away = env.render(torch.tensor([[1, 1, 0, 0, -1, -1, 2]], dtype=torch.float32))[0]
+    assert (looking[1] > looking[2] + 0.05).any() and not (away[1] > away[2] + 0.05).any()
+
+
+def test_puzzle_options_are_validated():
+    with pytest.raises(ValueError, match="difficulty"):
+        make("Maze-v0", difficulty="impossible")
+    with pytest.raises(ValueError, match="view"):
+        make("Maze-v0", view="isometric")
 
 
 def test_collect_alignment_masks_and_seeds():
@@ -240,6 +299,31 @@ def test_physics_reference_is_nonpenetrating_and_render_has_no_side_effect(spec)
 
 
 @pytest.mark.skipif(not HAS_GYM, reason="requires benchmark extra")
+@pytest.mark.parametrize("task", ["CartpoleSwingup", "BallPlate", "PegInsertion", "PickPlace", "PayloadTransport"])
+def test_scene_decor_never_collides_carries_no_mass_and_static_decor_stays_out_of_framing(task):
+    from torch_world.envs.physics_scenes import SCENES, Scene
+    from torch_world.envs.physics_tasks import MujocoTask
+
+    scene = SCENES[task]()
+    undecorated = re.sub(r'<geom class="decor"[^>]*/>', "", scene.bodies)
+    assert undecorated != scene.bodies
+    plain = Scene(**{**scene.__dict__, "bodies": undecorated})
+    with MujocoTask(task, observation="state") as env, MujocoTask(scene=plain, observation="state") as bare:
+        decorated, reference = env.model, bare.model
+        assert decorated.ngeom > reference.ngeom
+
+        def colliding(model):
+            return ((model.geom_contype != 0) | (model.geom_conaffinity != 0)).sum()
+
+        assert colliding(decorated) == colliding(reference)
+        assert torch.equal(torch.as_tensor(decorated.body_mass), torch.as_tensor(reference.body_mass))
+        assert torch.equal(torch.as_tensor(decorated.body_inertia), torch.as_tensor(reference.body_inertia))
+        if task != "PayloadTransport":
+            for framed, unframed in zip(env._scene_bounds, bare._scene_bounds):
+                assert torch.allclose(torch.as_tensor(framed), torch.as_tensor(unframed))
+
+
+@pytest.mark.skipif(not HAS_GYM, reason="requires benchmark extra")
 def test_pushing_transfers_contact_force_to_passive_object():
     with make("PuckPush-v0", observation="state") as env:
         env.reset(seed=7)
@@ -322,10 +406,17 @@ def test_builtins_are_grouped_into_categories():
     assert sum(len(list_envs(category=c)) for c in CATEGORIES) == len(builtins)
     assert {s.id for s in list_envs(category="puzzles")} == {
         "Maze-v0",
+        "MazeMedium-v0",
+        "MazeHard-v0",
+        "MazeExpert-v0",
         "KeyDoor-v0",
+        "KeyDoorHard-v0",
         "Sokoban-v0",
+        "SokobanHard-v0",
         "IceMaze-v0",
+        "IceMazeHard-v0",
         "Checkpoints-v0",
+        "CheckpointsHard-v0",
     }
 
 
@@ -526,8 +617,8 @@ def test_mujoco_references_reach_success():
     from torch_world.envs import list_envs, make
 
     mujoco = pytest.importorskip("mujoco")
-    if mujoco.__version__ != "3.6.0":
-        pytest.skip("Stored reference trajectories require MuJoCo 3.6.0 (benchmark extra)")
+    if mujoco.__version__ != "4.1.0":
+        pytest.skip("Stored reference trajectories require MuJoCo 4.1.0 (benchmark extra)")
     paths = files("torch_world.envs").joinpath("reference_actions")
     for spec in list_envs(backend="mujoco"):
         path = paths.joinpath(f"{spec.id}.json")

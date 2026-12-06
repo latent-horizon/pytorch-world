@@ -127,10 +127,13 @@ class MujocoTask(BenchmarkEnv):
         self.visual_goal = goal.clone()
 
     def _geometry_bounds(self):
-        positions = self._scratch.geom_xpos[1:]
-        rotations = self._scratch.geom_xmat[1:].reshape(-1, 3, 3)
-        centers = positions + self._np.einsum("nij,nj->ni", rotations, self.model.geom_aabb[1:, :3])
-        extents = self._np.einsum("nij,nj->ni", abs(rotations), self.model.geom_aabb[1:, 3:])
+        model = self.model
+        decor = (model.geom_bodyid == 0) & (model.geom_contype == 0) & (model.geom_conaffinity == 0)
+        framed = self._np.flatnonzero(~decor)[1:]
+        positions = self._scratch.geom_xpos[framed]
+        rotations = self._scratch.geom_xmat[framed].reshape(-1, 3, 3)
+        centers = positions + self._np.einsum("nij,nj->ni", rotations, model.geom_aabb[framed, :3])
+        extents = self._np.einsum("nij,nj->ni", abs(rotations), model.geom_aabb[framed, 3:])
         return (centers - extents).min(0), (centers + extents).max(0)
 
     def _fit_camera(self, camera, lower, upper):

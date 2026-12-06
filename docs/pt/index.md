@@ -64,7 +64,7 @@ uv add torch_world
 
     ---
 
-    190 environments: 33 tarefas built-in, de puzzles de planning a manipulação com Franka, além de OGBench, DMControl, Meta-World, ManiSkill, MyoSuite, RoboCasa e RoboDojo.
+    197 environments: 40 tarefas built-in, de puzzles de planning a manipulação com Franka, além de OGBench, DMControl, Meta-World, ManiSkill, MyoSuite, RoboCasa e RoboDojo.
 
     [:octicons-arrow-right-24: Environments](environments/index.md)
 
@@ -108,7 +108,7 @@ Isso treina o LeWM, um world model JEPA, em uma point mass e planeja em direçã
 
 ## Environments {#environments}
 
-190 environments: 33 built-in, 13 do OGBench, 20 do DMControl, 10 do Meta-World, 12 do ManiSkill, 10 do MyoSuite, 50 do RoboCasa e 42 do RoboDojo. As tarefas built-in mostram um episode bem-sucedido verificado; as tarefas do OGBench reproduzem um episode do seu dataset, as do Meta-World o seu scripted expert, as do DMControl, ManiSkill e MyoSuite uma random policy, as do RoboCasa uma demonstração humana e as do RoboDojo o vídeo oficial da tarefa. Veja [Environments](environments/index.md) para cada um deles.
+197 environments: 40 built-in, 13 do OGBench, 20 do DMControl, 10 do Meta-World, 12 do ManiSkill, 10 do MyoSuite, 50 do RoboCasa e 42 do RoboDojo. As tarefas built-in mostram um episode bem-sucedido verificado; as tarefas do OGBench reproduzem um episode do seu dataset, as do Meta-World o seu scripted expert, as do DMControl, ManiSkill e MyoSuite uma random policy, as do RoboCasa uma demonstração humana e as do RoboDojo o vídeo oficial da tarefa. Veja [Environments](environments/index.md) para cada um deles.
 
 <div class="tw-gallery">
 

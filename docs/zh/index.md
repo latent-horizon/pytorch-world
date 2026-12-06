@@ -64,7 +64,7 @@ uv add torch_world
 
     ---
 
-    190 个环境：33 个内置任务，涵盖规划谜题到 Franka 机械臂操作，另有 OGBench、DMControl、Meta-World、ManiSkill、MyoSuite、RoboCasa 和 RoboDojo。
+    197 个环境：40 个内置任务，涵盖规划谜题到 Franka 机械臂操作，另有 OGBench、DMControl、Meta-World、ManiSkill、MyoSuite、RoboCasa 和 RoboDojo。
 
     [:octicons-arrow-right-24: 环境](environments/index.md)
 
@@ -108,7 +108,7 @@ actions = CEM(horizon=5, action_dim=2)(model, z, goal)         # (64, 5, 2)
 
 ## 环境 {#environments}
 
-190 个环境：33 个内置，13 个来自 OGBench，20 个来自 DMControl，10 个来自 Meta-World，12 个来自 ManiSkill，10 个来自 MyoSuite，50 个来自 RoboCasa，42 个来自 RoboDojo。内置任务展示一条经过验证的成功 episode；OGBench 任务回放其数据集中的一条 episode，Meta-World 任务展示其脚本专家策略，DMControl、ManiSkill 和 MyoSuite 任务展示随机策略，RoboCasa 任务展示人类演示，RoboDojo 任务展示其官方任务视频。各环境详情请参阅[环境](environments/index.md)。
+197 个环境：40 个内置，13 个来自 OGBench，20 个来自 DMControl，10 个来自 Meta-World，12 个来自 ManiSkill，10 个来自 MyoSuite，50 个来自 RoboCasa，42 个来自 RoboDojo。内置任务展示一条经过验证的成功 episode；OGBench 任务回放其数据集中的一条 episode，Meta-World 任务展示其脚本专家策略，DMControl、ManiSkill 和 MyoSuite 任务展示随机策略，RoboCasa 任务展示人类演示，RoboDojo 任务展示其官方任务视频。各环境详情请参阅[环境](environments/index.md)。
 
 <div class="tw-gallery">
 

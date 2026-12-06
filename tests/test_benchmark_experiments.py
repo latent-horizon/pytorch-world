@@ -54,7 +54,7 @@ def test_model_factory_artifact_roundtrip_and_summary(tmp_path):
     folder = Path(result["run_dir"])
     config = json.loads((folder / "config.json").read_text())
     assert config["environment_settings"]["size"] == 8
-    assert config["render_settings"] == {"quality": "high", "observation_size": 8, "render_size": 16}
+    assert config["render_settings"] == {"quality": "high", "observation_size": 8, "render_size": 16, "view": "top"}
     assert config["planner_settings"]["horizon"] == 1
     assert config["model_factory"].endswith(":AlternativeModel")
     episodes = torch.load(folder / "episodes.pt", weights_only=True)

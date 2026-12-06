@@ -14,7 +14,7 @@ dependencies = ["torch>=2.1"]
 [project.optional-dependencies]
 examples = ["matplotlib", "av"]
 action = ["mujoco>=3.3"]
-benchmark = ["mujoco==3.6.0"]
+benchmark = ["mujoco==4.1.0; python_version >= '3.11'", "mujoco==3.6.0; python_version < '3.11'"]
 newton = ["newton>=1.7,<1.8"]
 # OGBench needs dm_control, whose labmaze dependency publishes wheels only up to Python 3.12.
 ogbench = ["ogbench>=1.2.1,<1.3; python_version < '3.13'"]
