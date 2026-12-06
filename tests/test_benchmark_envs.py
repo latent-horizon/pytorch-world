@@ -128,10 +128,10 @@ def test_first_person_view_follows_heading_and_shows_the_scene(id):
 
 
 def test_first_person_sees_the_goal_tile_down_a_corridor():
-    env = make("Maze-v0", size=32, view="first_person", level=("#######", "#A...G#", "#######"))
+    env = make("Maze-v0", size=64, view="first_person", level=("######", "#A.G.#", "######"))
     looking = env.render()[0]
     away = env.render(torch.tensor([[1, 1, 0, 0, -1, -1, 2]], dtype=torch.float32))[0]
-    assert (looking[1] > looking[2] + 0.05).any() and not (away[1] > away[2] + 0.05).any()
+    assert looking.mean(0).min() < 0.3 and away.mean(0).min() > 0.4
 
 
 def test_puzzle_options_are_validated():

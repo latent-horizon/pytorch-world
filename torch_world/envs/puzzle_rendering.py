@@ -1,4 +1,4 @@
-"""Batched puzzle rendering in the inferno palette; no image or plotting dependency.
+"""Batched puzzle rendering in a light theme of the bone colormap; no image or plotting dependency.
 
 The top view assembles cached sprites by index. The first-person view raycasts the
 grid with a vectorized DDA, one ray per image column, and casts the floor per pixel.
@@ -9,19 +9,19 @@ import math
 import torch
 from torch.nn import functional as F
 
-INFERNO = {
-    "void": (0.0, 0.0, 0.016),
-    "night": (0.086, 0.043, 0.224),
-    "indigo": (0.161, 0.043, 0.329),
-    "violet": (0.259, 0.039, 0.408),
-    "plum": (0.416, 0.090, 0.431),
-    "magenta": (0.576, 0.149, 0.404),
-    "crimson": (0.737, 0.216, 0.329),
-    "vermilion": (0.867, 0.318, 0.227),
-    "orange": (0.953, 0.471, 0.098),
-    "amber": (0.988, 0.647, 0.039),
-    "gold": (0.965, 0.843, 0.275),
-    "cream": (0.988, 1.0, 0.643),
+BONE = {
+    "ink": (0.086, 0.086, 0.119),
+    "navy": (0.175, 0.175, 0.243),
+    "slate": (0.261, 0.261, 0.363),
+    "steel": (0.35, 0.361, 0.475),
+    "pewter": (0.439, 0.484, 0.564),
+    "stone": (0.525, 0.602, 0.65),
+    "mist": (0.614, 0.725, 0.739),
+    "frost": (0.727, 0.825, 0.825),
+    "pale": (0.839, 0.897, 0.897),
+    "paper": (0.92, 0.949, 0.949),
+    "snow": (0.973, 0.983, 0.983),
+    "white": (1.0, 1.0, 1.0),
 }
 FLOOR, WALL, GOAL, KEY, DOOR, CHECK_1, CHECK_2, CHECK_DONE_1, BOX, BOX_ON_GOAL = range(10)
 CHECK_DONE_2 = 10
@@ -31,7 +31,7 @@ TILES = 19
 
 
 def _color(name, device):
-    return torch.tensor(INFERNO[name], device=device)
+    return torch.tensor(BONE[name], device=device)
 
 
 def _atlas(size, device, ice):
@@ -40,58 +40,58 @@ def _atlas(size, device, ice):
     axis = (torch.arange(n, device=device) + 0.5) / n * 2 - 1
     y, x = torch.meshgrid(axis, axis, indexing="ij")
     tiles = torch.empty(TILES, n, n, 3, device=device)
-    tiles[:] = _color("indigo" if ice else "night", device)
+    tiles[:] = _color("pale" if ice else "paper", device)
     if ice:
         sheen = ((x + y + 0.35).abs() < 0.05) | ((x + y - 0.55).abs() < 0.03)
-        tiles[:, sheen] = _color("violet", device)
+        tiles[:, sheen] = _color("snow", device)
 
     def paint(ids, mask, name):
         for index in ids:  # a fixed number of shared sprites, independent of environment batch size
             tiles[index, mask] = _color(name, device)
 
-    paint(range(TILES), (x.abs() > 0.95) | (y.abs() > 0.95), "void")
+    paint(range(TILES), (x.abs() > 0.95) | (y.abs() > 0.95), "frost" if ice else "pale")
     radius = (x.square() + y.square()).sqrt()
-    tiles[WALL] = _color("plum", device)
+    tiles[WALL] = _color("pewter", device)
     goals = [GOAL, BOX_ON_GOAL, *range(AGENT_ON_GOAL, AGENT_ON_GOAL + 4)]
-    paint(goals, radius < 0.9, "amber")
-    paint(goals, radius < 0.72, "gold")
-    paint(goals, radius < 0.5, "cream")
-    paint([GOAL], radius < 0.24, "amber")
+    paint(goals, radius < 0.9, "navy")
+    paint(goals, radius < 0.72, "white")
+    paint(goals, radius < 0.5, "navy")
+    paint([GOAL], radius < 0.24, "white")
     key_ring = ((x + 0.28).square() + (y + 0.12).square()).sqrt()
     key = ((key_ring < 0.36) & (key_ring > 0.16)) | ((x > -0.03) & (x < 0.72) & ((y + 0.12).abs() < 0.10))
     key |= (x > 0.35) & (x < 0.67) & (y > -0.13) & (y < 0.26)
-    paint([KEY], key, "gold")
-    paint([DOOR], (x.abs() < 0.92) & (y.abs() < 0.92), "crimson")
-    paint([DOOR], ((x.abs() < 0.92) & ((y * 4).frac().abs() < 0.12)), "magenta")
-    paint([DOOR], (radius < 0.22) | ((x.abs() < 0.09) & (y > 0) & (y < 0.42)), "void")
+    paint([KEY], key, "navy")
+    paint([DOOR], (x.abs() < 0.92) & (y.abs() < 0.92), "steel")
+    paint([DOOR], ((x.abs() < 0.92) & ((y * 4).frac().abs() < 0.12)), "slate")
+    paint([DOOR], (radius < 0.22) | ((x.abs() < 0.09) & (y > 0) & (y < 0.42)), "ink")
     for index, number, done in [
         (CHECK_1, 1, False),
         (CHECK_2, 2, False),
         (CHECK_DONE_1, 1, True),
         (CHECK_DONE_2, 2, True),
     ]:
-        paint([index], radius < 0.78, "plum" if done else "magenta")
-        paint([index], (radius < 0.78) & (radius > 0.66), "violet" if done else "orange")
+        paint([index], radius < 0.78, "frost" if done else "slate")
+        paint([index], (radius < 0.78) & (radius > 0.66), "mist" if done else "navy")
         digit = (x.abs() < 0.09) & (y.abs() < 0.42)
         if number == 2:
             digit = ((y.abs() < 0.09) | ((y.abs() - 0.38).abs() < 0.09)) & (x.abs() < 0.33)
             digit |= ((x - 0.25).abs() < 0.09) & (y > -0.38) & (y < 0)
             digit |= ((x + 0.25).abs() < 0.09) & (y > 0) & (y < 0.38)
-        paint([index], digit, "magenta" if done else "cream")
+        paint([index], digit, "mist" if done else "white")
     box = (x.abs() < 0.72) & (y.abs() < 0.72)
-    paint([BOX, BOX_ON_GOAL], box, "vermilion")
-    paint([BOX, BOX_ON_GOAL], (x.abs() < 0.58) & (y.abs() < 0.58), "orange")
-    paint([BOX, BOX_ON_GOAL], box & (((x - y).abs() < 0.08) | ((x + y).abs() < 0.08)), "vermilion")
+    paint([BOX, BOX_ON_GOAL], box, "navy")
+    paint([BOX, BOX_ON_GOAL], (x.abs() < 0.58) & (y.abs() < 0.58), "steel")
+    paint([BOX, BOX_ON_GOAL], box & (((x - y).abs() < 0.08) | ((x + y).abs() < 0.08)), "navy")
     for base in (AGENT, AGENT_ON_GOAL):
         for heading in range(4):
             angle = heading * math.pi / 2
             u = x * math.cos(angle) + y * math.sin(angle)
             v = -x * math.sin(angle) + y * math.cos(angle)
             body = radius < 0.62
-            paint([base + heading], radius < 0.7, "void")
-            paint([base + heading], body, "orange")
-            paint([base + heading], body & (u > 0.05) & (v.abs() < 0.62 - u * 0.75), "amber")
-            paint([base + heading], ((u - 0.34).square() + v.square()) < 0.012, "void")
+            paint([base + heading], radius < 0.7, "white")
+            paint([base + heading], body, "ink")
+            paint([base + heading], body & (u > 0.05) & (v.abs() < 0.62 - u * 0.75), "stone")
+            paint([base + heading], ((u - 0.34).square() + v.square()) < 0.012, "white")
     return F.avg_pool2d(tiles.permute(0, 3, 1, 2), 4).permute(0, 2, 3, 1)
 
 
@@ -100,7 +100,7 @@ def _shadow(env, tile):
     mask = env._wall_mask.float().repeat_interleave(tile, 0).repeat_interleave(tile, 1)
     offset = max(1, tile // 4)
     shifted = F.pad(mask, (offset, 0, offset, 0))[: mask.shape[0], : mask.shape[1]]
-    return 1 - 0.45 * shifted * (1 - mask)
+    return 1 - 0.18 * shifted * (1 - mask)
 
 
 def _layout(env, state):
@@ -137,7 +137,7 @@ def render_puzzle(env, state, size):
     walls = (ids == WALL).repeat_interleave(tile, 1).repeat_interleave(tile, 2)
     pixels = pixels * torch.where(walls, 1.0, shadow)[:, None]
     dx, dy = (side - env.width) * tile, (side - env.height) * tile
-    background = _color("void", env.device)
+    background = _color("paper", env.device)
     pixels = F.pad(pixels, (dx // 2, dx - dx // 2, dy // 2, dy - dy // 2), value=-1)
     pixels = torch.where(pixels < 0, background[:, None, None], pixels)
     return F.interpolate(pixels, (size, size), mode="bilinear", align_corners=False, antialias=True)
@@ -147,10 +147,10 @@ def _surface_colors(device):
     """Wall colors by cell id, indexed as (id, lit_face)."""
     colors = torch.zeros(TILES, 2, 3, device=device)
     for index, (dark, lit) in {
-        WALL: ("plum", "magenta"),
-        DOOR: ("crimson", "vermilion"),
-        BOX: ("orange", "amber"),
-        BOX_ON_GOAL: ("amber", "gold"),
+        WALL: ("stone", "mist"),
+        DOOR: ("slate", "steel"),
+        BOX: ("navy", "slate"),
+        BOX_ON_GOAL: ("slate", "steel"),
     }.items():
         colors[index, 0], colors[index, 1] = _color(dark, device), _color(lit, device)
     return colors
@@ -158,21 +158,21 @@ def _surface_colors(device):
 
 def _floor_colors(device, ice):
     """Checker colors of plain floor, and marker colors by cell id (zero where a cell has none)."""
-    checker = torch.stack([_color(name, device) for name in (("indigo", "violet") if ice else ("night", "indigo"))])
+    checker = torch.stack([_color(name, device) for name in (("pale", "frost") if ice else ("snow", "pale"))])
     markers = torch.zeros(TILES, 3, device=device)
     for index, name in {
-        GOAL: "gold",
-        KEY: "gold",
-        CHECK_1: "magenta",
-        CHECK_2: "magenta",
-        CHECK_DONE_1: "plum",
-        CHECK_DONE_2: "plum",
+        GOAL: "ink",
+        KEY: "navy",
+        CHECK_1: "slate",
+        CHECK_2: "slate",
+        CHECK_DONE_1: "frost",
+        CHECK_DONE_2: "frost",
     }.items():
         markers[index] = _color(name, device)
     return checker, markers
 
 
-def render_first_person(env, state, size, fov=1.3, fog=0.09, setback=0.4):
+def render_first_person(env, state, size, fov=1.3, fog=0.06, setback=0.4):
     """First-person view: raycast walls, door and box; cast the floor with goal, key and checkpoint tiles.
 
     The camera stands ``setback`` cells behind the agent's cell centre, at half wall height, and
@@ -227,7 +227,7 @@ def render_first_person(env, state, size, fov=1.3, fog=0.09, setback=0.4):
         | ((along[:, None, :] + (height + 1) / 2 - 1).abs() < 0.05)
     )
     bands = (struck == DOOR)[:, None, :] & ((height * 4).frac().abs() < 0.1)
-    wall_color = surface[:, None].expand(-1, n, -1, -1) * torch.where(seam | brace | bands, 0.55, 1.0)[..., None]
+    wall_color = surface[:, None].expand(-1, n, -1, -1) * torch.where(seam | brace | bands, 0.8, 1.0)[..., None]
     wall_color = _fogged(wall_color, distance[:, None, :, None].expand(-1, n, -1, -1), fog, device)
 
     below = rows > 0
@@ -243,10 +243,10 @@ def render_first_person(env, state, size, fov=1.3, fog=0.09, setback=0.4):
     marked = marker & (marker_colors[floor_id].sum(-1) > 0)
     tile_color = torch.where(marked[..., None], marker_colors[floor_id], checker_colors[checker])
     edge = (local.abs() > 0.94).any(-1)
-    tile_color = tile_color * torch.where(edge, 0.7, 1.0)[..., None]
+    tile_color = tile_color * torch.where(edge, 0.94, 1.0)[..., None]
     floor_color = _fogged(tile_color, row_distance.expand(lanes, n, n, 1), fog, device)
 
-    sky = torch.lerp(_color("void", device), _color("night", device), (1 + rows).clamp(0, 1)[:, None] ** 2)
+    sky = torch.lerp(_color("white", device), _color("pale", device), (1 + rows).clamp(0, 1)[:, None] ** 2)
     image = torch.where(below[None, :, None, None], floor_color, sky[None, :, None, :].expand(lanes, -1, n, -1))
     image = torch.where(wall[..., None], wall_color, image)
     image = image.permute(0, 3, 1, 2)
@@ -254,4 +254,4 @@ def render_first_person(env, state, size, fov=1.3, fog=0.09, setback=0.4):
 
 
 def _fogged(color, distance, fog, device):
-    return torch.lerp(_color("void", device), color, torch.exp(-fog * distance))
+    return torch.lerp(_color("snow", device), color, torch.exp(-fog * distance))

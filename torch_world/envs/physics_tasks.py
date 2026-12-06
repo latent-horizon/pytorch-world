@@ -108,8 +108,8 @@ class MujocoTask(BenchmarkEnv):
         self._presentation_camera = self.mj.MjvCamera()
         self._presentation_camera.azimuth = self._camera.azimuth
         self._presentation_camera.elevation = self._camera.elevation
-        self.model.vis.headlight.ambient[:] = 0.18
-        self.model.vis.headlight.diffuse[:] = 0.5
+        self.model.vis.headlight.ambient[:] = 0.35
+        self.model.vis.headlight.diffuse[:] = 0.45
 
     def set_visual_goal(self, goal=None):
         """Fix the visible collection target independently of the scored subgoal.

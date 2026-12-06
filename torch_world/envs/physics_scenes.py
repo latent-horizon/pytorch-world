@@ -10,19 +10,20 @@ from xml.etree import ElementTree as ET
 
 from torch_world.envs.mjcf_assets import MjcfAttachment
 
-INFERNO = {
-    "void": "0 0 .016",
-    "night": ".086 .043 .224",
-    "deep": ".118 .047 .271",
-    "indigo": ".161 .043 .329",
-    "violet": ".259 .039 .408",
-    "plum": ".416 .09 .431",
-    "magenta": ".576 .149 .404",
-    "orange": ".953 .471 .098",
-    "amber": ".988 .647 .039",
-    "gold": ".965 .843 .275",
+BONE = {
+    "ink": ".086 .086 .119",
+    "navy": ".175 .175 .243",
+    "slate": ".261 .261 .363",
+    "steel": ".35 .361 .475",
+    "pewter": ".439 .484 .564",
+    "mist": ".614 .725 .739",
+    "frost": ".727 .825 .825",
+    "pale": ".839 .897 .897",
+    "paper": ".92 .949 .949",
+    "snow": ".973 .983 .983",
+    "white": "1 1 1",
 }
-"""Stops of matplotlib's inferno colormap as MJCF RGB strings, shared by every built-in scene."""
+"""Stops of matplotlib's bone colormap as MJCF RGB strings, shared by every built-in scene's light theme."""
 
 
 @dataclass(frozen=True)
@@ -62,20 +63,20 @@ class Scene:
             <motor ctrllimited="true" ctrlrange="-1 1"/><position ctrllimited="true"/>
             <default class="decor"><geom contype="0" conaffinity="0" material="decor"/></default></default>
           <asset>
-            <texture type="skybox" builtin="gradient" rgb1="{INFERNO["indigo"]}" rgb2="{INFERNO["void"]}" width="512" height="3072"/>
-            <texture name="floor" type="2d" builtin="checker" rgb1="{INFERNO["night"]}" rgb2="{INFERNO["deep"]}"
-              mark="edge" markrgb="{INFERNO["violet"]}" width="512" height="512"/>
-            <material name="floor" texture="floor" texrepeat="10 10" reflectance=".2"/>
-            <material name="robot" rgba="{INFERNO["orange"]} 1" specular=".4" shininess=".6"/>
-            <material name="accent" rgba="{INFERNO["amber"]} 1" specular=".4" shininess=".6"/>
-            <material name="object" rgba="{INFERNO["gold"]} 1" specular=".5" shininess=".7"/>
-            <material name="fixture" rgba="{INFERNO["magenta"]} 1" specular=".2" shininess=".3"/>
-            <material name="decor" rgba="{INFERNO["plum"]} 1" specular=".1" shininess=".2"/>
-            <material name="mat" rgba="{INFERNO["violet"]} 1" reflectance=".1"/>
+            <texture type="skybox" builtin="gradient" rgb1="{BONE["white"]}" rgb2="{BONE["pale"]}" width="512" height="3072"/>
+            <texture name="floor" type="2d" builtin="checker" rgb1="{BONE["snow"]}" rgb2="{BONE["paper"]}"
+              mark="edge" markrgb="{BONE["frost"]}" width="512" height="512"/>
+            <material name="floor" texture="floor" texrepeat="10 10" reflectance=".05" emission=".6"/>
+            <material name="robot" rgba="{BONE["slate"]} 1" specular=".4" shininess=".6"/>
+            <material name="accent" rgba="{BONE["pewter"]} 1" specular=".4" shininess=".6"/>
+            <material name="object" rgba="{BONE["ink"]} 1" specular=".5" shininess=".7"/>
+            <material name="fixture" rgba="{BONE["mist"]} 1" specular=".2" shininess=".3"/>
+            <material name="decor" rgba="{BONE["frost"]} 1" specular=".1" shininess=".2"/>
+            <material name="mat" rgba="{BONE["pale"]} 1" reflectance="0"/>
           </asset>
-          <visual><rgba haze="{INFERNO["night"]} 1"/><map znear=".01"/></visual>
-          <worldbody><light directional="{str(self.directional_light).lower()}" pos="-2 -3 5" dir=".3 .3 -1" diffuse=".75 .7 .65"/>
-          <light directional="{str(self.directional_light).lower()}" pos="2 1 3" dir="-.3 -.2 -1" diffuse=".3 .25 .35" castshadow="false"/>
+          <visual><rgba haze="{BONE["snow"]} 1"/><map znear=".01"/></visual>
+          <worldbody><light directional="{str(self.directional_light).lower()}" pos="-2 -3 5" dir=".3 .3 -1" diffuse=".6 .6 .6"/>
+          <light directional="{str(self.directional_light).lower()}" pos="2 1 3" dir="-.3 -.2 -1" diffuse=".25 .25 .25" castshadow="false"/>
           <geom type="plane" size="5 5 .1" friction=".01 .001 .001" material="floor"/>
           {self.bodies}</worldbody>
           <actuator>{self.actuators}</actuator></mujoco>'''
