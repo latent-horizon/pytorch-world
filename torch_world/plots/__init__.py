@@ -309,9 +309,28 @@ def bars(groups: dict[str, dict[str, float]], xlabel: str = "accuracy", baseline
         ax.grid(axis="y", visible=False)
         ax.tick_params(axis="y", length=0)
         ax.set_axisbelow(True)
-        ax.legend(loc="lower left", bbox_to_anchor=(0, 1), ncols=len(names), handlelength=1, borderaxespad=0.2)
+        _fit_legend(fig, ax, len(names))
     _plt().close(fig)
     return fig
+
+
+def _fit_legend(fig, ax, n: int):
+    """Figure legend above the axes, in as few rows as fit inside the figure's width."""
+    handles, labels = ax.get_legend_handles_labels()
+    for ncols in range(n, 0, -1):
+        nrows = -(-n // ncols)
+        order = [r * ncols + c for c in range(ncols) for r in range(nrows) if r * ncols + c < n]
+        legend = fig.legend(
+            [handles[i] for i in order],
+            [labels[i] for i in order],
+            loc="outside upper left",
+            ncols=ncols,
+            handlelength=1,
+        )
+        fig.canvas.draw()
+        if legend.get_window_extent().width <= fig.bbox.width or ncols == 1:
+            return legend
+        legend.remove()
 
 
 def answers(
@@ -480,6 +499,92 @@ def pca_colors(tokens: Tensor, size: tuple[int, int] | None = None) -> Tensor:
     if size is not None:
         maps = torch.nn.functional.interpolate(maps, size=size, mode="bilinear", align_corners=False).clamp(0, 1)
     return maps
+
+
+def participation_ratio(z: Tensor) -> float:
+    """Effective dimension of latents ``(N, D)``: ``(sum λ)^2 / sum λ^2`` over the eigenvalues ``λ`` of their covariance."""
+    eig = torch.linalg.eigvalsh(torch.cov(z.detach().double().T)).clamp_min(0)
+    return (eig.sum().square() / eig.square().sum()).item()
+
+
+def latent_maps(
+    latents: dict[str, dict[str, Tensor]],
+    color: dict[str, Tensor],
+    references: dict[str, tuple[Tensor, Tensor]] | None = None,
+    notes: dict[str, dict[str, str]] | None = None,
+    highlight: dict[str, str] | None = None,
+    size: float = 1.5,
+    cmap: str = "inferno",
+):
+    """Grid of latent maps: one row per key of ``latents``, one column per model, each panel the two leading principal
+    components of that model's latents ``(N, D)`` of the same ``N`` states, colored by ``color[row]`` ``(N,)``.
+
+    A latent that keeps the geometry of the state space draws the same shape as the states themselves, with the color
+    changing smoothly along it. ``references[row]`` is ``(image (3, H, W), positions (N, 2))``: a first column that
+    draws the states over the image, positions in ``[0, 1]`` image coordinates (y down). Every panel is labeled with
+    its effective dimension (``participation_ratio``) and ``notes[row][model]``, if given; ``highlight[row]`` frames
+    one model's panel, for example the best of the row.
+    """
+    import matplotlib
+
+    rows = list(latents)
+    models = list(latents[rows[0]])
+    first = int(references is not None)
+    colormap = matplotlib.colors.ListedColormap(matplotlib.colormaps[cmap](torch.linspace(0, 0.9, 256).numpy()))
+    with style() as plt:
+        fig, axes = plt.subplots(
+            len(rows),
+            len(models) + first,
+            figsize=(size * (len(models) + first) + 0.3, size * len(rows) + 0.3),
+            squeeze=False,
+            layout="constrained",
+        )
+        for i, row in enumerate(rows):
+            c = color[row].detach().float().cpu().numpy()
+            if references is not None:
+                image, positions = references[row]
+                ax = axes[i, 0]
+                ax.imshow(_image(image), extent=(0, 1, 1, 0))
+                xy = positions.detach().float().cpu().numpy()
+                ax.scatter(xy[:, 0], xy[:, 1], c=c, cmap=colormap, s=2, linewidths=0)
+                ax.set_ylabel(row, color=INK, fontsize=10)
+            for j, model in enumerate(models):
+                ax = axes[i, j + first]
+                z = latents[row][model].detach().float().cpu()
+                z = z - z.mean(0)
+                pcs = (z @ torch.linalg.svd(z, full_matrices=False).Vh[:2].T).numpy()
+                ax.scatter(pcs[:, 0], pcs[:, 1], c=c, cmap=colormap, s=2, linewidths=0, rasterized=True)
+                note = f"eff. dim {participation_ratio(z):.1f}"
+                if notes and model in notes.get(row, {}):
+                    note += f"\n{notes[row][model]}"
+                ax.text(
+                    0.03,
+                    0.03,
+                    note,
+                    transform=ax.transAxes,
+                    fontsize=7,
+                    color=INK_2,
+                    va="bottom",
+                    bbox={"facecolor": SURFACE, "edgecolor": "none", "alpha": 0.8, "pad": 1},
+                )
+                ax.margins(0.08)
+                ax.set_aspect("equal", adjustable="datalim")
+                if i == 0:
+                    ax.set_title(model, loc="center", color=INK)
+                framed = highlight is not None and highlight.get(row) == model
+                for spine in ax.spines.values():
+                    spine.set_visible(True)
+                    spine.set_color(SUCCESS if framed else GRID)
+                    spine.set_linewidth(2.2 if framed else 0.8)
+            for ax in axes[i]:
+                ax.set_xticks([])
+                ax.set_yticks([])
+                ax.grid(False)
+            if references is None:
+                axes[i, 0].set_ylabel(row, color=INK, fontsize=10)
+        fig.get_layout_engine().set(w_pad=0.02, h_pad=0.02)
+    _plt().close(fig)
+    return fig
 
 
 def scatter(
