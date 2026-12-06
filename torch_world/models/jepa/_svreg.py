@@ -30,7 +30,7 @@ class RegJEPA(WorldModel):
         per_frame: apply the regularizer to each frame's batch instead of all frames pooled.
         proj_dim: hidden width of a BatchNorm MLP projector after the encoder, as in LeWM (none by default).
         slow_fraction: fraction of the channels trained to change slowly.
-        beta: weight of the slowness term; ``1 / lamb`` by default.
+        beta: weight of the slowness term; ``1 / lamb`` by default (0 when ``lamb`` is 0).
         gate: initial gate of the gated residual predictor; a plain predictor when ``None``.
     """
 
@@ -56,7 +56,7 @@ class RegJEPA(WorldModel):
         super().__init__()
         self.history, self.lamb, self.per_frame = history, lamb, per_frame
         self.num_slow = round(slow_fraction * embed_dim)
-        self.beta = 1 / lamb if beta is None else beta
+        self.beta = (1 / lamb if lamb else 0.0) if beta is None else beta
         self.encoder = encoder
         self.projector = MLP([embed_dim, proj_dim, embed_dim], norm=nn.BatchNorm1d) if proj_dim else nn.Identity()
         self.action_encoder = nn.Sequential(
@@ -110,6 +110,7 @@ class SlowSVReg(RegJEPA):
     Args:
         encoder: module mapping images ``(N, C, H, W)`` to embeddings ``(N, embed_dim)``.
         action_dim: dimension of one action.
+        regularizer: the anti-collapse term; ``SVReg()`` by default.
     """
 
     def __init__(
@@ -119,13 +120,13 @@ class SlowSVReg(RegJEPA):
         lamb: float = 10.0,
         slow_fraction: float = 1 / 8,
         gate: float | None = 0.1,
-        svreg: SVReg | None = None,
+        regularizer: Callable[[Tensor], Tensor] | None = None,
         **kwargs,
     ):
         super().__init__(
             encoder,
             action_dim,
-            regularizer=svreg if svreg is not None else SVReg(),
+            regularizer=regularizer if regularizer is not None else SVReg(),
             lamb=lamb,
             slow_fraction=slow_fraction,
             gate=gate,

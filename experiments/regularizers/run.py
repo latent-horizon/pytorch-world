@@ -218,11 +218,14 @@ def run_grid(out_dir, workers):
             log.parent.mkdir(parents=True, exist_ok=True)
             cmd = [sys.executable, "-u", __file__, "cell", "--task", task, "--reg", reg, "--seed", str(seed)]
             cmd += ["--out", str(out_dir)] + (["--smoke"] if SCALE is SMOKE else [])
-            running.append(((task, reg, seed), subprocess.Popen(cmd, stdout=log.open("w"), stderr=subprocess.STDOUT)))
+            handle = log.open("w")
+            proc = subprocess.Popen(cmd, stdout=handle, stderr=subprocess.STDOUT)
+            running.append(((task, reg, seed), proc, handle))
         time.sleep(5)
-        for cell, proc in list(running):
+        for cell, proc, handle in list(running):
             if proc.poll() is not None:
-                running.remove((cell, proc))
+                running.remove((cell, proc, handle))
+                handle.close()
                 status = "done" if proc.returncode == 0 else f"FAILED ({proc.returncode})"
                 if proc.returncode:
                     failed.append(cell)
@@ -237,7 +240,7 @@ def main():
     parser.add_argument("--task", choices=list(TASKS))
     parser.add_argument("--reg", choices=[*REGULARIZERS, BASELINE])
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--out", type=Path, default=ROOT / "runs")
+    parser.add_argument("--out", type=Path, default=None, help="runs/ (runs/smoke/ with --smoke) by default")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--smoke", action="store_true", help="a tiny run that checks the pipeline in seconds")
     args = parser.parse_args()
@@ -245,6 +248,8 @@ def main():
     if args.smoke:
         global SCALE
         SCALE = SMOKE
+    if args.out is None:
+        args.out = ROOT / "runs" / "smoke" if args.smoke else ROOT / "runs"
     if args.mode == "cell":
         run_cell(args.task, args.reg, args.seed, args.out, device)
     else:

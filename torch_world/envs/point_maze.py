@@ -24,8 +24,8 @@ LAYOUTS = {
 class PointMaze(PointMass):
     """D4RL's PointMaze seen from above: a point mass in a grid maze of square cells, rendered as an image.
 
-    ``layout`` is ``"umaze"`` (5 x 5), ``"medium"`` (8 x 8) or rows of ``"#"`` (wall) and ``"O"`` (free); row 0 is
-    the top of the image. The maze fills the unit square, one cell ``1 / max(rows, cols)`` wide. Actions are velocities
+    ``layout`` is ``"umaze"`` (5 x 5), ``"medium"`` (8 x 8) or a square grid of rows of ``"#"`` (wall) and ``"O"``
+    (free); row 0 is the top of the image. The maze fills the unit square, one cell ``1 / max(rows, cols)`` wide. Actions are velocities
     in ``[-1, 1]^2`` scaled by ``max_step`` (half a cell by default); a move is integrated in ``substeps`` and a substep
     that would bring the point within ``margin`` of a wall is undone. Success is coming within ``radius`` (half a cell)
     of the goal.
@@ -54,6 +54,8 @@ class PointMaze(PointMass):
         rows = LAYOUTS[layout] if isinstance(layout, str) else tuple(layout)
         if len({len(row) for row in rows}) != 1:
             raise ValueError("every row of the layout needs the same length")
+        if len(rows) != len(rows[0]):
+            raise ValueError(f"the layout must be square, not {len(rows)} x {len(rows[0])}; pad it with walls")
         self.layout = rows
         self.cell = 1 / max(len(rows), len(rows[0]))
         self.walls = torch.tensor([[c == "#" for c in row] for row in rows])
@@ -103,6 +105,8 @@ class PointMaze(PointMass):
         lookup[self.free_cells[:, 0], self.free_cells[:, 1]] = torch.arange(len(self.free_cells))
         lookup, distances = lookup.to(a.device), self.distances.to(a.device)
         ia, ib = (lookup[rc[..., 0], rc[..., 1]] for rc in (self.cell_of(a), self.cell_of(b)))
+        if (ia < 0).any() or (ib < 0).any():
+            raise ValueError("a position lies inside a wall cell")
         return distances[ia, ib]
 
     def free(self, n: int, generator: torch.Generator | None = None) -> Tensor:
@@ -132,6 +136,8 @@ class PointMaze(PointMass):
         """Start and goal states ``(B, 2)`` whose shortest path through the maze is ``min_cells`` to ``max_cells``."""
         if max_cells is None:
             max_cells = int(self.distances.max())
+        if not self._within(self.distances, min_cells, max_cells).any():
+            raise ValueError(f"no two free cells are {min_cells} to {max_cells} cells apart in this maze")
         start, goal = self.free(self.batch_size, generator), self.free(self.batch_size, generator)
         while (redo := ~self._within(self.cells(start, goal).cpu(), min_cells, max_cells)).any():
             n = int(redo.sum())
@@ -156,5 +162,5 @@ class PointMaze(PointMass):
                 box(x, y, ((c + 0.5) * self.cell, (r + 0.5) * self.cell), half)
                 for r, c in self.walls.nonzero().tolist()
             ]
-            self._wall_sdf = union(*boxes)
+            self._wall_sdf = union(*boxes) if boxes else torch.ones_like(x)
         return paint(super().render(state), self._wall_sdf, (0.36, 0.36, 0.38), self.size)

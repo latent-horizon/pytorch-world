@@ -45,3 +45,24 @@ def test_custom_layout_and_rendering():
     assert torch.allclose(image[0, :, 0, 0], torch.tensor([0.36, 0.36, 0.38]), atol=1e-3)
     with pytest.raises(ValueError):
         PointMaze(("##", "#"))
+
+
+def test_invalid_layouts_and_task_ranges_raise():
+    with pytest.raises(ValueError, match="square"):
+        PointMaze(("OOOOO", "OOOOO", "OOOOO"))
+    env = PointMaze("umaze", batch_size=4)
+    with pytest.raises(ValueError, match="cells"):
+        env.tasks(min_cells=7)
+    with pytest.raises(ValueError, match="cells"):
+        env.tasks(min_cells=3, max_cells=2)
+
+
+def test_layout_without_walls_renders():
+    env = PointMaze(("OO", "OO"), size=16)
+    assert env.reset(generator=torch.Generator().manual_seed(0)).shape == (1, 3, 16, 16)
+
+
+def test_cells_rejects_positions_inside_walls():
+    env = PointMaze("umaze")
+    with pytest.raises(ValueError, match="wall"):
+        env.cells(torch.tensor([[0.1, 0.1]]), torch.tensor([[0.3, 0.3]]))

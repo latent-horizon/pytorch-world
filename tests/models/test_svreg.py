@@ -48,7 +48,7 @@ def test_regularizer_sees_pooled_or_per_frame_latents():
 
 def test_slow_svreg_adds_slowness_and_gated_residual():
     torch.manual_seed(0)
-    model = SlowSVReg(encoder(), 2, lamb=4.0, svreg=SVReg(64), **SMALL)
+    model = SlowSVReg(encoder(), 2, lamb=4.0, regularizer=SVReg(64), **SMALL)
     assert model.num_slow == 4 and model.beta == 0.25
     assert torch.allclose(model.gate, torch.full((32,), 0.1))
     pixels, actions = batch()
@@ -64,7 +64,7 @@ def test_slow_svreg_adds_slowness_and_gated_residual():
 
 def test_prediction_is_causal():
     torch.manual_seed(0)
-    model = SlowSVReg(encoder(), 2, svreg=SVReg(64), **SMALL).eval()
+    model = SlowSVReg(encoder(), 2, regularizer=SVReg(64), **SMALL).eval()
     z, actions = torch.randn(2, 3, 32), torch.randn(2, 3, 2)
     changed = z.clone()
     changed[:, 2] += 1
@@ -90,7 +90,7 @@ def test_svreg_training_lifts_collapsed_latent():
 @pytest.mark.parametrize("history", [1, 3])
 def test_rollout_and_cem_planning(history):
     torch.manual_seed(0)
-    model = SlowSVReg(encoder(), 2, history=history, svreg=SVReg(64), **SMALL).eval()
+    model = SlowSVReg(encoder(), 2, history=history, regularizer=SVReg(64), **SMALL).eval()
     z = model.encode(torch.randn(2, 1, 3, 8, 8))
     assert model.rollout(z, torch.randn(2, 5, 2)).shape == (2, 6, 32)
     goal = model.encode(torch.randn(2, 1, 3, 8, 8))[:, 0]
@@ -107,7 +107,7 @@ def test_hub_round_trip(tmp_path):
                 "kwargs": {"img_size": 16, "patch_size": 8, "embed_dim": 32, "depth": 1},
             },
             "action_dim": 2,
-            "svreg": {"class": "SVReg", "kwargs": {"num_slices": 64}},
+            "regularizer": {"class": "SVReg", "kwargs": {"num_slices": 64}},
             **SMALL,
         },
     }
@@ -116,3 +116,11 @@ def test_hub_round_trip(tmp_path):
     loaded = hub.from_pretrained(tmp_path).eval()
     pixels = torch.randn(2, 1, 3, 16, 16)
     assert torch.allclose(model.encode(pixels), loaded.encode(pixels))
+
+
+def test_zero_weight_ablation_and_custom_regularizer_for_slow_svreg():
+    model = RegJEPA(encoder(), 2, regularizer=SVReg(64), lamb=0.0, **SMALL)
+    out = model(*batch())
+    assert torch.equal(out["loss"], out["pred_loss"])
+    slow = SlowSVReg(encoder(), 2, regularizer=VICReg(), **SMALL)
+    assert isinstance(slow.regularizer, VICReg) and slow.num_slow == 4

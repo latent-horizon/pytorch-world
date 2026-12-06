@@ -1,8 +1,8 @@
 """Collect the runs of ``run.py`` into tables and figures.
 
-    python aggregate.py [--runs runs]
+    python aggregate.py [--runs runs] [--out .]
 
-Writes, next to this file:
+Writes, next to this file unless ``--out`` says otherwise:
     cells/<task>/<reg>/seed<k>.json     the metrics of every cell, without the model or the latents
     results.json                        pooled success rates with 95% Wilson intervals, and the geometry means
     tables.md                           the results as Markdown tables
@@ -134,19 +134,22 @@ def figures(summary, cells, runs, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs", type=Path, default=ROOT / "runs")
+    parser.add_argument("--out", type=Path, default=ROOT, help="where to write; this folder by default")
     args = parser.parse_args()
     cells = load(args.runs)
     print(f"{len(cells)} cells")
-    shutil.rmtree(ROOT / "cells", ignore_errors=True)
+    if not cells:
+        raise SystemExit(f"no runs in {args.runs}: run `python run.py grid` first; nothing was changed")
+    shutil.rmtree(args.out / "cells", ignore_errors=True)
     for (task, reg, seed), m in cells.items():
-        path = ROOT / "cells" / task / reg / f"seed{seed}.json"
+        path = args.out / "cells" / task / reg / f"seed{seed}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(m, indent=1))
+        path.write_text(json.dumps(m))
     summary = summarize(cells)
-    (ROOT / "results.json").write_text(json.dumps(summary, indent=1))
-    (ROOT / "tables.md").write_text(tables(summary))
-    figures(summary, cells, args.runs, ROOT / "figures")
-    print((ROOT / "tables.md").read_text())
+    (args.out / "results.json").write_text(json.dumps(summary, indent=1))
+    (args.out / "tables.md").write_text(tables(summary))
+    figures(summary, cells, args.runs, args.out / "figures")
+    print((args.out / "tables.md").read_text())
 
 
 if __name__ == "__main__":

@@ -126,7 +126,8 @@ Each task trains on 1024 random episodes of 65 steps, each action kept with prob
 cd experiments/regularizers
 python run.py grid --workers 4          # 39 cells; skips cells already done
 python run.py cell --task medium --reg slow_svreg --seed 0     # one cell
-python run.py grid --smoke --out /tmp/smoke                     # a tiny run that checks the pipeline
+python run.py grid --smoke             # a tiny run that checks the pipeline, in runs/smoke/
+python aggregate.py --runs runs/smoke --out /tmp/smoke   # its tables and figures, away from the real ones
 python aggregate.py                     # writes everything below
 ```
 
