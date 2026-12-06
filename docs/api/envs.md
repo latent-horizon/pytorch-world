@@ -66,11 +66,11 @@ creates an environment owned and closed by the runner. Use `get_spec(world)` or
 
 ## Rendering quality
 
-All 33 built-in recipes accept `quality="low" | "medium" | "high"` (default `high`).
+All 40 built-in recipes accept `quality="low" | "medium" | "high"` (default `high`).
 `size` overrides RGB model resolution; `render_size` overrides presentation resolution.
 `render_frame()` and `render_goal_frame()` return batched camera/presentation frames independently
 of the policy observation. `render_settings` exposes effective resolutions for saved experiments.
-MuJoCo and Franka accept `camera="task" | "overview"`; Franka also accepts `observation="rgb" | "state"`.
+Planning puzzles accept `view="top" | "first_person"` and `difficulty=`. MuJoCo and Franka accept `camera="task" | "overview"`; Franka also accepts `observation="rgb" | "state"`.
 
 ::: torch_world.envs.RenderQuality
 

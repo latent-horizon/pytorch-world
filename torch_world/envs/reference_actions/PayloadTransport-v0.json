@@ -3,7 +3,7 @@
   "environment": "PayloadTransport-v0",
   "seed": 7,
   "backend": "mujoco",
-  "engine_version": "3.6.0",
+  "engine_version": "4.1.0",
   "control_dt": 0.02,
   "description": "Recorded reference actions, verified by simulator replay; separate from model evaluation.",
   "actions": [

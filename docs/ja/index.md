@@ -64,7 +64,7 @@ uv add torch_world
 
     ---
 
-    190 の環境：プランニング用パズルから Franka によるマニピュレーションまでの 33 の組み込みタスクに加え、OGBench、DMControl、Meta-World、ManiSkill、MyoSuite、RoboCasa、RoboDojo。
+    197 の環境：プランニング用パズルから Franka によるマニピュレーションまでの 40 の組み込みタスクに加え、OGBench、DMControl、Meta-World、ManiSkill、MyoSuite、RoboCasa、RoboDojo。
 
     [:octicons-arrow-right-24: 環境](environments/index.md)
 
@@ -108,7 +108,7 @@ actions = CEM(horizon=5, action_dim=2)(model, z, goal)         # (64, 5, 2)
 
 ## 環境 {#environments}
 
-190 の環境：組み込み 33、OGBench 13、DMControl 20、Meta-World 10、ManiSkill 12、MyoSuite 10、RoboCasa 50、RoboDojo 42。組み込みタスクは検証済みの成功エピソードを表示します。OGBench のタスクはデータセットのエピソードを、Meta-World のタスクはスクリプト化されたエキスパートを、DMControl・ManiSkill・MyoSuite のタスクはランダム方策を、RoboCasa のタスクは人間によるデモンストレーションを、RoboDojo のタスクは公式のタスク動画を再生します。各環境の詳細は[環境](environments/index.md)を参照してください。
+197 の環境：組み込み 40、OGBench 13、DMControl 20、Meta-World 10、ManiSkill 12、MyoSuite 10、RoboCasa 50、RoboDojo 42。組み込みタスクは検証済みの成功エピソードを表示します。OGBench のタスクはデータセットのエピソードを、Meta-World のタスクはスクリプト化されたエキスパートを、DMControl・ManiSkill・MyoSuite のタスクはランダム方策を、RoboCasa のタスクは人間によるデモンストレーションを、RoboDojo のタスクは公式のタスク動画を再生します。各環境の詳細は[環境](environments/index.md)を参照してください。
 
 <div class="tw-gallery">
 

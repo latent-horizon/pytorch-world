@@ -13,7 +13,23 @@ CATEGORIES = {
 """Built-in categories, in display order, mapped to their titles."""
 
 _CATEGORY = {
-    **dict.fromkeys(("Maze", "KeyDoor", "Sokoban", "IceMaze", "Checkpoints"), "puzzles"),
+    **dict.fromkeys(
+        (
+            "Maze",
+            "MazeMedium",
+            "MazeHard",
+            "MazeExpert",
+            "KeyDoor",
+            "KeyDoorHard",
+            "Sokoban",
+            "SokobanHard",
+            "IceMaze",
+            "IceMazeHard",
+            "Checkpoints",
+            "CheckpointsHard",
+        ),
+        "puzzles",
+    ),
     **dict.fromkeys(
         ("CartpoleSwingup", "DoubleCartpole", "ReactionWheel", "BallPlate", "NewtonPendulum", "NewtonAcrobot"),
         "control",
@@ -197,17 +213,74 @@ def register_builtins():
             options=options,
         )
     puzzles = {
-        "Maze": ("maze", "Route around walls and dead ends", ("navigation", "planning")),
-        "KeyDoor": ("key_door", "Collect a key before crossing a locked door", ("planning", "prerequisites")),
-        "Sokoban": ("sokoban", "Push a box to a target without trapping it", ("planning", "irreversible")),
-        "IceMaze": ("ice", "Slide until blocked; plan stopping positions", ("planning", "momentum")),
+        "Maze": ("maze", "easy", 100, "Route around walls and dead ends", ("navigation", "planning")),
+        "MazeMedium": (
+            "maze",
+            "medium",
+            150,
+            "Route through a 15x11 maze with a 54-step solution",
+            ("navigation", "planning"),
+        ),
+        "MazeHard": (
+            "maze",
+            "hard",
+            200,
+            "Route through a 21x15 maze with loops and an 82-step solution",
+            ("navigation", "planning"),
+        ),
+        "MazeExpert": (
+            "maze",
+            "expert",
+            250,
+            "Route through a 31x21 braided maze with a 94-step solution",
+            ("navigation", "planning"),
+        ),
+        "KeyDoor": (
+            "key_door",
+            "easy",
+            100,
+            "Collect a key before crossing a locked door",
+            ("planning", "prerequisites"),
+        ),
+        "KeyDoorHard": (
+            "key_door",
+            "hard",
+            200,
+            "Fetch a key from a dead end of a maze, then cross its locked door",
+            ("planning", "prerequisites"),
+        ),
+        "Sokoban": ("sokoban", "easy", 100, "Push a box to a target without trapping it", ("planning", "irreversible")),
+        "SokobanHard": (
+            "sokoban",
+            "hard",
+            150,
+            "Push a box around pillars to a target without trapping it",
+            ("planning", "irreversible"),
+        ),
+        "IceMaze": ("ice", "easy", 100, "Slide until blocked; plan stopping positions", ("planning", "momentum")),
+        "IceMazeHard": (
+            "ice",
+            "hard",
+            100,
+            "Slide across a wide rink of scattered blocks to a target",
+            ("planning", "momentum"),
+        ),
         "Checkpoints": (
             "checkpoints",
+            "easy",
+            100,
             "Visit two checkpoints in order before reaching the exit",
             ("planning", "sequence"),
         ),
+        "CheckpointsHard": (
+            "checkpoints",
+            "hard",
+            250,
+            "Visit two checkpoints in distant dead ends of a maze, in order, then exit",
+            ("planning", "sequence"),
+        ),
     }
-    for name, (task, description, tags) in puzzles.items():
+    for name, (task, difficulty, steps, description, tags) in puzzles.items():
         _add(
             f"{name}-v0",
             "puzzles:PlanningPuzzle",
@@ -216,7 +289,8 @@ def register_builtins():
             tags,
             "https://minigrid.farama.org/",
             task=task,
-            max_episode_steps=100,
+            difficulty=difficulty,
+            max_episode_steps=steps,
         )
     scenes = {
         "CartpoleSwingup": "Torque-limited cart-pole swing-up",
