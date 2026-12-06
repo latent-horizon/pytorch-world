@@ -21,7 +21,7 @@ ogbench = ["ogbench>=1.2.1,<1.3; python_version < '3.13'"]
 ocbench = ["ocbench>=1.0; python_version < '3.13'"]
 # dm_control needs labmaze, which publishes wheels only up to Python 3.12.
 dmcontrol = ["dm_control>=1.0.20; python_version < '3.13'"]
-metaworld = ["metaworld>=3.0"]
+metaworld = ["metaworld>=3.0", "mujoco<4"]
 # On Linux, SAPIEN publishes wheels only for x86_64, and ManiSkill's mplib pin only up to Python 3.12.
 maniskill = ["mani_skill>=3.0; sys_platform != 'linux' or (platform_machine == 'x86_64' and python_version < '3.13')"]
 # MyoSuite 3 builds its models with MuJoCo's spec API from 3.7, past the benchmark pin.
@@ -71,4 +71,8 @@ exclude = ["*.md", "*.ipynb"]
 "*.ipynb" = ["C408", "PLC0206"]
 
 [tool.uv]
-conflicts = [[{ extra = "lewam" }, { extra = "benchmark" }], [{ extra = "myosuite" }, { extra = "benchmark" }]]
+conflicts = [
+    [{ extra = "lewam" }, { extra = "benchmark" }],
+    [{ extra = "myosuite" }, { extra = "benchmark" }],
+    [{ extra = "metaworld" }, { extra = "benchmark" }],
+]
