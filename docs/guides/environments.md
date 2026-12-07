@@ -69,7 +69,7 @@ start, goal = env.tasks()  # (B, 2) each, in opposite rooms
 
 ![PointMaze](../assets/envs/point_maze.png)
 
-D4RL's PointMaze seen from above: the point of `PointMass` in a grid maze, `"umaze"` (5 × 5 cells) or `"medium"` (8 × 8), or a layout of your own as rows of `#` (wall) and `O` (free). A step moves at most half a cell, and a move into a wall stops at it. `cells(a, b)` is the shortest path between two positions in cells, through the maze, and `tasks(min_cells=, max_cells=)` draws starts and goals that far apart, so short and long goals can be scored apart. Success is coming within half a cell of the goal. The [regularizers comparison](../examples/comparisons/regularizers.md) uses both mazes.
+D4RL's PointMaze seen from above: the point of `PointMass` in a grid maze, `"umaze"` (5 × 5 cells) or `"medium"` (8 × 8), or a layout of your own as rows of `#` (wall) and `O` (free). A step moves at most half a cell, and a move into a wall stops at it. `cells(a, b)` is the shortest path between two positions in cells, through the maze, and `tasks(min_cells=, max_cells=)` draws starts and goals that far apart, so short and long goals can be scored apart. Success is coming within half a cell of the goal. The [regularizers comparison](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/regularizers) uses both mazes.
 
 ```python
 from torch_world.envs import PointMaze

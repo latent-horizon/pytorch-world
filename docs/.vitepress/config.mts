@@ -141,8 +141,7 @@ function site(key: string) {
       page('Flat vs hierarchical', l('/examples/comparisons/flat_vs_hierarchical')),
       page('Deterministic vs stochastic', l('/examples/comparisons/deterministic_vs_stochastic')),
       page('Robustness', l('/examples/comparisons/robustness')),
-      page('Representation vs planning', l('/examples/comparisons/representation_vs_planning')),
-      page('Regularizers', l('/examples/comparisons/regularizers'))
+      page('Representation vs planning', l('/examples/comparisons/representation_vs_planning'))
     ]),
     group('Action', [
       page('LeWM', l('/examples/action/lewm')),

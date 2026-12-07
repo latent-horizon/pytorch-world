@@ -33,7 +33,7 @@ Models are grouped into **families**. Models in a family share a way of learning
 | JEPA | Action | [LeWM](jepa/lewm.md) | frames + actions | `WorldModel` | [action/lewm](../examples/action/lewm.ipynb) |
 | JEPA | Action | [PLDM](jepa/pldm.md) | frames + actions | `WorldModel` | [action/pldm](../examples/action/pldm.ipynb) |
 | JEPA | Action | [LpWM](jepa/lpwm.md) | frames + actions | `WorldModel` | [action/lpwm](../examples/action/lpwm.ipynb) |
-| JEPA | Action | [SVReg and Slow SVReg](jepa/svreg.md) | frames + actions | `WorldModel` | [comparisons/regularizers](../examples/comparisons/regularizers.ipynb) |
+| JEPA | Action | [SVReg and Slow SVReg](jepa/svreg.md) | frames + actions | `WorldModel` | [experiments/regularizers](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/regularizers) |
 | JEPA | Action | [Flow-JEPA](jepa/flowjepa.md) | frames + actions | `WorldModel` | [action/flowjepa](../examples/action/flowjepa.ipynb) |
 | JEPA | Action | [Variational JEPA](jepa/varjepa.md) | frames + actions | `WorldModel` | [action/varjepa](../examples/action/varjepa.ipynb) |
 | JEPA | Action | [AdaJEPA](jepa/adajepa.md) | frames + actions | `WorldModel` | [action/adajepa](../examples/action/adajepa.ipynb) |
