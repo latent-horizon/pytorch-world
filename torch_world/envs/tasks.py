@@ -7,6 +7,7 @@ Constructor defaults and experiment metadata come from the same registry recipe.
 from copy import deepcopy
 
 from torch_world.envs.isaaclab import IsaacLabEnv
+from torch_world.envs.minigolf import MiniGolf
 from torch_world.envs.newton import NewtonPendulum as _NewtonPendulum
 from torch_world.envs.physics_tasks import MujocoTask
 from torch_world.envs.puzzles import PlanningPuzzle
@@ -162,3 +163,55 @@ class FrankaTablePush(_RegisteredTask, IsaacLabEnv):
 
 class FrankaCubeLift(_RegisteredTask, IsaacLabEnv):
     env_id = "FrankaCubeLift-v0"
+
+
+class MiniGolfStraight(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfStraight-v0"
+
+
+class MiniGolfUphill(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfUphill-v0"
+
+
+class MiniGolfValley(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfValley-v0"
+
+
+class MiniGolfWater(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfWater-v0"
+
+
+class MiniGolfPosts(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfPosts-v0"
+
+
+class MiniGolfIsland(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfIsland-v0"
+
+
+class MiniGolfPinball(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfPinball-v0"
+
+
+class MiniGolfDogleg(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfDogleg-v0"
+
+
+class MiniGolfSand(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfSand-v0"
+
+
+class MiniGolfMaze(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfMaze-v0"
+
+
+class MiniGolfSpiral(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfSpiral-v0"
+
+
+class MiniGolfZigzag(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfZigzag-v0"
+
+
+class MiniGolfBunkers(_RegisteredTask, MiniGolf):
+    env_id = "MiniGolfBunkers-v0"

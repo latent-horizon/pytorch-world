@@ -55,7 +55,7 @@ This trains LeWM, a JEPA world model, on a point mass and plans toward a goal im
 
 ## Environments
 
-197 environments: 40 built-in, 13 from OGBench, 20 from DMControl, 10 from Meta-World, 12 from ManiSkill, 10 from MyoSuite, 50 from RoboCasa and 42 from RoboDojo. Built-in tasks show a verified successful episode; OGBench tasks replay an episode of their dataset, Meta-World tasks its scripted expert, DMControl, ManiSkill and MyoSuite tasks a random policy, RoboCasa tasks a human demonstration, and RoboDojo tasks its official task video. See [Environments](environments/index.md) for each one.
+210 environments: 53 built-in, 13 from OGBench, 20 from DMControl, 10 from Meta-World, 12 from ManiSkill, 10 from MyoSuite, 50 from RoboCasa and 42 from RoboDojo. Built-in tasks show a verified successful episode; OGBench tasks replay an episode of their dataset, Meta-World tasks its scripted expert, DMControl, ManiSkill and MyoSuite tasks a random policy, RoboCasa tasks a human demonstration, and RoboDojo tasks its official task video. See [Environments](environments/index.md) for each one.
 
 <div class="tw-gallery">
 
@@ -79,6 +79,7 @@ This trains LeWM, a JEPA world model, on a point mass and plans toward a goal im
 [![CloseBlenderLid](assets/envs/robocasa/CloseBlenderLid.gif){ loading=lazy width="120" height="120" }<span>Close Blender Lid</span>](environments/index.md#robocasa)
 [![hang_mugs](assets/envs/robodojo/hang_mugs.gif){ loading=lazy width="120" height="120" }<span>hang mugs</span>](environments/index.md#robodojo)
 [![Maze-v0](assets/envs/success/maze_v0.gif){ loading=lazy width="120" height="120" }<span>Maze</span>](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/puzzles/maze_v0.ipynb)
+[![MiniGolfSpiral-v0](assets/envs/success/minigolfspiral_v0.gif){ loading=lazy width="120" height="120" }<span>MiniGolf Spiral</span>](environments/index.md#mini-golf)
 [![CloseFridge](assets/envs/robocasa/CloseFridge.gif){ loading=lazy width="120" height="120" }<span>Close Fridge</span>](environments/index.md#robocasa)
 [![antmaze-medium-navigate-v0](assets/envs/ogbench/antmaze-medium-navigate.gif){ loading=lazy width="120" height="120" }<span>antmaze-medium-navigate</span>](environments/index.md#ogbench)
 [![cartpole-balance](assets/envs/dmcontrol/cartpole-balance.gif){ loading=lazy width="120" height="120" }<span>cartpole-balance</span>](environments/index.md#deepmind-control-suite)

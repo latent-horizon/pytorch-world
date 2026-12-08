@@ -2,10 +2,12 @@
 
 import re
 
+from torch_world.envs.minigolf import DIFFICULTY
 from torch_world.envs.registry import EnvSpec, register_env
 
 CATEGORIES = {
     "puzzles": "Planning puzzles",
+    "games": "Games",
     "control": "Control",
     "navigation": "Navigation and locomotion",
     "manipulation": "Manipulation",
@@ -13,6 +15,7 @@ CATEGORIES = {
 """Built-in categories, in display order, mapped to their titles."""
 
 _CATEGORY = {
+    **dict.fromkeys((f"MiniGolf{hole.title()}" for hole in DIFFICULTY), "games"),
     **dict.fromkeys(
         (
             "Maze",
@@ -291,6 +294,32 @@ def register_builtins():
             task=task,
             difficulty=difficulty,
             max_episode_steps=steps,
+        )
+    golf = {
+        "straight": "Putt along a straight lane",
+        "uphill": "Putt up a slope that rolls short balls back",
+        "valley": "Putt along a valley whose sides roll the ball back to the middle",
+        "water": "Play around a pond that sends the ball back",
+        "posts": "Thread a shot between round posts",
+        "island": "Reach a cup ringed by water through one gap",
+        "pinball": "Play through a field of bouncing posts",
+        "dogleg": "Play around a corner in two shots",
+        "sand": "Roll through a bunker that brakes the ball hard",
+        "maze": "Route the ball through walled rooms",
+        "spiral": "Follow a spiral into the cup in three shots",
+        "zigzag": "Play down a switchback of three lanes",
+        "bunkers": "Keep to a narrow fairway between bunkers",
+    }
+    for hole, difficulty in DIFFICULTY.items():
+        _add(
+            f"MiniGolf{hole.title()}-v0",
+            "minigolf:MiniGolf",
+            "torch",
+            golf[hole],
+            ("planning", "momentum", difficulty),
+            "https://latent-horizon.github.io/pytorch-world/environments/#mini-golf",
+            hole=hole,
+            max_episode_steps={"easy": 4, "medium": 6, "hard": 8}[difficulty],
         )
     scenes = {
         "CartpoleSwingup": "Torque-limited cart-pole swing-up",

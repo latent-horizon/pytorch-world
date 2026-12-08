@@ -266,7 +266,7 @@ def test_mujoco_rgb_observations(id):
 
 
 @pytest.mark.parametrize(
-    "id", [s.id for s in list_envs(backend="torch") if not s.id.startswith("Test") and "legacy" not in s.tags]
+    "id", [s.id for s in list_envs(category="puzzles") if not s.id.startswith("Test") and "legacy" not in s.tags]
 )
 def test_vectorized_puzzles_match_scalar_rules(id):
     from torch_world.benchmarks.experiment import reachable_states

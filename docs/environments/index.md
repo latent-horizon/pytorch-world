@@ -1,12 +1,13 @@
 # Environments
 
-`torch_world` works with **225 environments** for training and evaluating world models: 40 built-in tasks in four categories, 13 from [OGBench](#ogbench), 28 from [OCBench](#ocbench), 20 from the [DeepMind Control Suite](#deepmind-control-suite), 10 from [Meta-World](#meta-world), 12 from [ManiSkill](#maniskill), 10 from [MyoSuite](#myosuite), 50 from [RoboCasa](#robocasa) and 42 from [RoboDojo](#robodojo). The 183 registered tasks are batched in `torch_world.envs` behind the same `reset` / `step` / `collect` interface, and each external suite's class builds any of its other tasks; RoboDojo's tasks run in RoboDojo's own evaluation client, which a torch-world policy serves. Each built-in task, except the seven harder puzzle levels, has a notebook that trains LeWM and plans with CEM; OGBench, RoboCasa and RoboDojo each have one that trains a RoboJEPA baseline, OCBench has one that trains TD-MPC2 offline from its datasets, and DMControl, Meta-World, ManiSkill and MyoSuite each have one that trains TD-MPC2 online.
+`torch_world` works with **238 environments** for training and evaluating world models: 53 built-in tasks in five categories, 13 from [OGBench](#ogbench), 28 from [OCBench](#ocbench), 20 from the [DeepMind Control Suite](#deepmind-control-suite), 10 from [Meta-World](#meta-world), 12 from [ManiSkill](#maniskill), 10 from [MyoSuite](#myosuite), 50 from [RoboCasa](#robocasa) and 42 from [RoboDojo](#robodojo). The 196 registered tasks are batched in `torch_world.envs` behind the same `reset` / `step` / `collect` interface, and each external suite's class builds any of its other tasks; RoboDojo's tasks run in RoboDojo's own evaluation client, which a torch-world policy serves. Each built-in task, except the seven harder puzzle levels and the mini-golf holes, has a notebook that trains LeWM and plans with CEM; OGBench, RoboCasa and RoboDojo each have one that trains a RoboJEPA baseline, OCBench has one that trains TD-MPC2 offline from its datasets, and DMControl, Meta-World, ManiSkill and MyoSuite each have one that trains TD-MPC2 online.
 
 The **Success** column shows a verified reference episode from `world.show_success()`: real simulator steps that end in the task's success condition. These references are privileged controllers or search, not model results.
 
 | Group | `category=` | Tasks | Backends |
 |---|---|---:|---|
 | [Planning puzzles](#planning-puzzles) | `"puzzles"` | 12 | PyTorch |
+| [Mini-golf](#mini-golf) | `"games"` | 13 | PyTorch |
 | [Control](#control) | `"control"` | 6 | MuJoCo, Newton |
 | [Navigation and locomotion](#navigation-and-locomotion) | `"navigation"` | 6 | PyTorch, MuJoCo |
 | [Manipulation](#manipulation) | `"manipulation"` | 16 | MuJoCo, Isaac Lab |
@@ -18,7 +19,7 @@ The **Success** column shows a verified reference episode from `world.show_succe
 | [MyoSuite](#myosuite) | `"control"`, `"manipulation"`, `"navigation"` | 10 | MuJoCo (MyoSuite) |
 | [RoboCasa](#robocasa) | `"manipulation"` | 50 | MuJoCo (robosuite) |
 | [RoboDojo](#robodojo) | evaluated by RoboDojo | 42 | Isaac Sim (RoboDojo) |
-| **Total** | | **225** | |
+| **Total** | | **238** | |
 
 ## Use an environment
 
@@ -63,6 +64,36 @@ world = make("MazeExpert-v0", view="first_person")
 | ![MazeExpert-v0 verified success](../assets/envs/success/mazeexpert_v0.gif){ width="120" loading=lazy } | ![MazeExpert-v0 first-person view](../assets/envs/success/mazeexpert_v0_first_person.gif){ width="120" loading=lazy } | `MazeExpert-v0` | PyTorch | Route through a 31x21 braided maze with a 94-step solution | — |
 | ![Sokoban-v0 verified success](../assets/envs/success/sokoban_v0.gif){ width="120" loading=lazy } | ![Sokoban-v0 first-person view](../assets/envs/success/sokoban_v0_first_person.gif){ width="120" loading=lazy } | `Sokoban-v0` | PyTorch | Push a box to a target without trapping it | [notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/puzzles/sokoban_v0.ipynb) |
 | ![SokobanHard-v0 verified success](../assets/envs/success/sokobanhard_v0.gif){ width="120" loading=lazy } | ![SokobanHard-v0 first-person view](../assets/envs/success/sokobanhard_v0_first_person.gif){ width="120" loading=lazy } | `SokobanHard-v0` | PyTorch | Push a box around pillars to a target without trapping it | — |
+
+## Mini-golf
+
+Top-down mini-golf in pure PyTorch, batched like the puzzles. One action `(dx, dy)` is one shot: its direction and, by its length, its power. The ball then rolls with friction, bounces off rails and round posts, is pulled downhill on slopes, slows hard in sand, goes back to where it was played if it stops in water, and drops in the cup only if it is slow enough; faster balls lip out. Each step simulates the whole shot, so the observation is the ball at rest and a hole takes one to a few steps. The task is precision under momentum rather than a long sequence of moves.
+
+The 13 holes come in three tiers. *Shots* gives how many shots the reference player, a one-shot-ahead search over 1,536 shots, needs out of the budget; *Random* is the share of 4,096 episodes of uniformly random shots that hole out within that budget. `distance` is the path length to the cup around rails and water, and `MiniGolf(course=...)` takes an ASCII map to build a new hole.
+
+```python
+from torch_world.envs import MiniGolf, list_envs, make
+
+world = make("MiniGolfSpiral-v0")
+print([spec.id for spec in list_envs(category="games")])
+custom = MiniGolf(course=("########", "#T.O..H#", "########"))
+```
+
+| Success | Environment | Tier | Shots | Random | Task |
+|---|---|---|---:|---:|---|
+| ![MiniGolfValley-v0 verified success](../assets/envs/success/minigolfvalley_v0.gif){ width="120" loading=lazy } | `MiniGolfValley-v0` | easy | 1 of 4 | 32.7% | Putt along a valley whose sides roll the ball back to the middle |
+| ![MiniGolfStraight-v0 verified success](../assets/envs/success/minigolfstraight_v0.gif){ width="120" loading=lazy } | `MiniGolfStraight-v0` | easy | 1 of 4 | 21.4% | Putt along a straight lane |
+| ![MiniGolfUphill-v0 verified success](../assets/envs/success/minigolfuphill_v0.gif){ width="120" loading=lazy } | `MiniGolfUphill-v0` | easy | 1 of 4 | 17.6% | Putt up a slope that rolls short balls back |
+| ![MiniGolfWater-v0 verified success](../assets/envs/success/minigolfwater_v0.gif){ width="120" loading=lazy } | `MiniGolfWater-v0` | easy | 1 of 4 | 16.6% | Play around a pond that sends the ball back |
+| ![MiniGolfPosts-v0 verified success](../assets/envs/success/minigolfposts_v0.gif){ width="120" loading=lazy } | `MiniGolfPosts-v0` | medium | 1 of 6 | 17.9% | Thread a shot between round posts |
+| ![MiniGolfIsland-v0 verified success](../assets/envs/success/minigolfisland_v0.gif){ width="120" loading=lazy } | `MiniGolfIsland-v0` | medium | 1 of 6 | 14.9% | Reach a cup ringed by water through one gap |
+| ![MiniGolfPinball-v0 verified success](../assets/envs/success/minigolfpinball_v0.gif){ width="120" loading=lazy } | `MiniGolfPinball-v0` | medium | 1 of 6 | 12.5% | Play through a field of bouncing posts |
+| ![MiniGolfDogleg-v0 verified success](../assets/envs/success/minigolfdogleg_v0.gif){ width="120" loading=lazy } | `MiniGolfDogleg-v0` | medium | 2 of 6 | 11.8% | Play around a corner in two shots |
+| ![MiniGolfSand-v0 verified success](../assets/envs/success/minigolfsand_v0.gif){ width="120" loading=lazy } | `MiniGolfSand-v0` | hard | 1 of 8 | 11.0% | Roll through a bunker that brakes the ball hard |
+| ![MiniGolfMaze-v0 verified success](../assets/envs/success/minigolfmaze_v0.gif){ width="120" loading=lazy } | `MiniGolfMaze-v0` | hard | 2 of 8 | 8.7% | Route the ball through walled rooms |
+| ![MiniGolfZigzag-v0 verified success](../assets/envs/success/minigolfzigzag_v0.gif){ width="120" loading=lazy } | `MiniGolfZigzag-v0` | hard | 2 of 8 | 6.6% | Play down a switchback of three lanes |
+| ![MiniGolfSpiral-v0 verified success](../assets/envs/success/minigolfspiral_v0.gif){ width="120" loading=lazy } | `MiniGolfSpiral-v0` | hard | 3 of 8 | 6.1% | Follow a spiral into the cup in three shots |
+| ![MiniGolfBunkers-v0 verified success](../assets/envs/success/minigolfbunkers_v0.gif){ width="120" loading=lazy } | `MiniGolfBunkers-v0` | hard | 1 of 8 | 2.5% | Keep to a narrow fairway between bunkers |
 
 ## Control
 
