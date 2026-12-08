@@ -18,6 +18,7 @@ python replay.py                        # figures/play_<hole>_<method>.webp: the
 python replay.py --basins               # basins.csv: how far the bottom of each model's cost map lies from the cup
 python easy.py                          # easy.csv: the trained models on the easy holes under planner and budget changes
 python easy.py --holes posts island pinball dogleg sand maze zigzag spiral bunkers --variants "as run" "horizon 1" --out horizon.csv
+python easy.py --holes all --variants "discount 0.5" ensemble "ensemble, pessimistic" "ensemble, horizon 1" --out fixes.csv
 python run.py grid --smoke              # a tiny run that checks the pipeline
 ```
 

@@ -9,9 +9,9 @@ next: false
 
 <span class="tw-post__meta">December 2026 · <a href="https://github.com/latent-horizon/pytorch-world/tree/main/experiments/minigolf">code and data</a></span>
 
-# A world model learns mini-golf from random shots, and misses the easy holes by planning too far ahead
+# Latent planning in mini-golf: horizon, model exploitation and seed ensembles
 
-We trained a JEPA world model on random shots, gave it a picture of the ball in the cup, and let CEM plan its shots on our 13 [mini-golf holes](../environments/index.md#mini-golf). It plays well. With SIGReg its success rate, the share of trials that hole out within the shot budget, is 80% across the 13 holes, against 14% for random shots. On the hard holes, which random shots rarely solve, it is 97%. It struggles where a beginner would not, on short open lanes. Those losses come mostly from the planner looking two shots ahead: planning one shot at a time lifts its easy-hole success rate from 51% to 72%.
+We trained a JEPA world model on random shots, gave it a picture of the ball in the cup, and let CEM plan its shots on our 13 [mini-golf holes](../environments/index.md#mini-golf). It plays well. With SIGReg its success rate, the share of trials that hole out within the shot budget, is 80% across the 13 holes, against 14% for random shots. On the hard holes, which random shots rarely solve, it is 97%. It struggles where a beginner would not, on short open lanes. Those losses come mostly from the planner looking two shots ahead and exploiting errors in the model's second imagined shot. Planning with the three trained seeds of a hole together counters that: SIGReg's success rate rises to 85% and Slow SVReg's from 77% to 88%, on every tier.
 
 ## The game
 
@@ -68,6 +68,23 @@ It is not speed. A lip-out, a ball that crosses the cup too fast to drop, happen
 
 Planning one shot ahead is not better everywhere. On all 13 holes it moves SIGReg from 79% to 83% and Slow SVReg from 77% to 81% in this rerun. But it drops SIGReg on the spiral from 92% to 64% and Slow SVReg on the dogleg from 100% to 68%: on some walled holes, looking ahead pays.
 
+## Planning with three seeds
+
+The variants above point at one failure: the planner exploits errors in the model. A standard defence is to plan with an ensemble, since a plan that fools one model rarely fools all of them. We had trained three seeds per hole anyway, so we planned with them together, without retraining. Each seed scores a candidate in its own latent space, its cost divided by its cost for the current frame so that seeds with different latent scales count alike, and a plan's cost is the mean over seeds. The pessimistic variant adds the spread across seeds to that cost. Each ensemble plays 96 trials per hole (3 planner seeds × 32 trials), compared with the single models in the same rerun.
+
+| planner | SIGReg easy | medium | hard | all | Slow SVReg easy | medium | hard | all |
+|---|---|---|---|---|---|---|---|---|
+| one model, 2 shots ahead (as run) | 51% | 83% | 98% | 79% | 74% | 81% | 77% | 77% |
+| one model, 1 shot ahead | 72% | 83% | 92% | 83% | 85% | 73% | 83% | 81% |
+| one model, second shot at half weight | 59% | 87% | 94% | 81% | 79% | 78% | 73% | 76% |
+| **3 seeds, 2 shots ahead** | 63% | 88% | 99% | 85% | 85% | 88% | 90% | 88% |
+| 3 seeds, 2 shots ahead, pessimistic | 64% | 89% | 96% | 84% | 71% | 73% | 80% | 75% |
+| 3 seeds, 1 shot ahead | 91% | 75% | 90% | 86% | 100% | 91% | 79% | 89% |
+
+The ensemble planning two shots ahead is the one change that raises every tier for both models. SIGReg holes every trial of the spiral with it, and Slow SVReg's bunkers go from 66% to 100% and its island from 35% to 73%. Not every hole gains: SIGReg's ensemble does worse on the straight lane (62% to 56%) and on water (44% to 29%).
+
+On the easy holes the ensemble planning one shot ahead is best, 91% and 100%, but it collapses elsewhere: SIGReg holes no trial of island and Slow SVReg none of sand. Adding the seeds' spread to the cost does not help beyond the plain ensemble, and halving the weight of the second shot changes little. The ensemble needs three trained models and three times the planning compute.
+
 ## Inside the planner
 
 Each replay pairs the real game with what the model sees at the same moment. The background of the right panel is the model's goal cost: the latent distance between a frame with the ball resting at that spot and the goal image. It glows where the model rates the ball close to the goal, with faint lines of equal cost. The amber cloud is where the model imagines the candidate shots of CEM's last iteration end up, the amber ring is where it imagines the chosen shot ends, the white cross is where the ball really stopped, and the white ring is the cup. A JEPA has no decoder, so imagined positions are read from its predicted latents by a linear probe, fit on its own predictions of held-out random shots.
@@ -97,6 +114,7 @@ A linear probe reads where the ball comes to rest from the model's prediction of
 - A JEPA world model trained only on random shots plays mini-golf from pixels. SIGReg's success rate is 80% across 13 holes and 97% on the hard tier, against 14% and 9% for random shots.
 - The easy holes are lost to planning too far ahead, not to the goal or to speed. SIGReg's success rate there is 51% planning 2 shots ahead and 72% planning 1; 8 shots instead of 4 gives 61%. The bottom of its cost map sits on the cup for 85% of models, and lip-outs are rare.
 - No horizon wins everywhere: planning 1 shot ahead helps on open lanes and costs on some walled holes, such as the spiral for SIGReg (92% to 64%).
+- Planning with the three seeds of a hole together, 2 shots ahead, raises every tier for both models without retraining: SIGReg from 79% to 85% and Slow SVReg from 77% to 88% across the 13 holes.
 - On the spiral the goal cost looks like a straight-line distance, yet the model holes 92% of trials; its imagined shots cross rails, so this does not show that it plans around obstacles.
 - Slow SVReg matches SIGReg on average but is less reliable across seeds, failing whole seeds on sand and bunkers.
 

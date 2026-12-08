@@ -1,11 +1,13 @@
-"""Why do the models lose the easy holes? Replays the trained models on the easy holes under planner and budget variants.
+"""Why do the models lose the easy holes, and what wins them back? Replays the trained models under planner variants.
 
     python easy.py --methods sigreg slow_svreg
     python easy.py --holes all --variants "as run" "horizon 1" --out horizon.csv
+    python easy.py --holes all --variants "discount 0.5" ensemble "ensemble, pessimistic" --out fixes.csv
 
 Every variant changes one thing from the main run and keeps the trained models: a budget of 8 shots (the hard holes'),
-a planning horizon of 1 or 3 shots, CEM scoring only the last predicted state, or four times as many samples. Each
-shot is also classed by what the ball did: a lip-out crosses the cup faster than the capture speed and rolls on.
+a planning horizon of 1 or 3 shots, CEM scoring only the last predicted state, four times as many samples, the second
+imagined shot weighted by half, or planning with the three seeds of a hole together. Each shot is also classed by what
+the ball did: a lip-out crosses the cup faster than the capture speed and rolls on.
 
 Writes ``easy.csv``: one row per (hole, method, seed, variant) with the success rate, lip-outs per trial, and the share
 of misses whose last shot ran past the cup (overshoot) rather than stopping short of it.
@@ -32,7 +34,66 @@ VARIANTS = {
     "horizon 3": {"planner": {"horizon": 3}},
     "final cost": {"objective": "final"},
     "4x samples": {"planner": {"num_samples": 2048, "num_elites": 256}},
+    "discount 0.5": {"objective": "final", "weights": (1.0, 0.5)},
+    "ensemble": {"ensemble": 0.0},
+    "ensemble, pessimistic": {"ensemble": 1.0},
+    "ensemble, horizon 1": {"ensemble": 0.0, "planner": {"horizon": 1}},
 }
+
+
+class Discounted:
+    """``model`` whose cost is a weighted mean of the goal cost of the last ``len(weights)`` imagined latents."""
+
+    def __init__(self, model, weights):
+        self.model, self.history, self.weights = model, model.history, weights
+
+    def __getattr__(self, name):
+        return getattr(self.model, name)
+
+    def cost(self, z, goal):
+        w = torch.tensor(self.weights, device=z.device)
+        d = (z[:, -len(w) :] - goal[:, None]).square().flatten(2).mean(2)
+        return (d * w).sum(1) / w.sum()
+
+
+class Ensemble:
+    """Several models of one hole planning together, each in its own latent space, concatenated on the last dim.
+
+    A plan's cost is each member's goal cost divided by that member's cost of the first context latent, so members
+    with different latent scales count alike, averaged over members, plus ``pessimism`` times their spread.
+    """
+
+    def __init__(self, models, pessimism):
+        self.models, self.pessimism, self.history = models, pessimism, models[0].history
+
+    def parameters(self):
+        return self.models[0].parameters()
+
+    def split(self, z):
+        return z.chunk(len(self.models), -1)
+
+    def encode(self, pixels):
+        return torch.cat([m.encode(pixels) for m in self.models], -1)
+
+    def rollout(self, z, actions, **cond):
+        return torch.cat([m.rollout(p, actions, **cond) for m, p in zip(self.models, self.split(z))], -1)
+
+    def cost(self, z, goal):
+        d = torch.stack(
+            [
+                m.cost(p, g) / m.cost(p[:, :1], g).clamp_min(1e-6)
+                for m, p, g in zip(self.models, self.split(z), self.split(goal))
+            ]
+        )
+        return d.mean(0) + self.pessimism * d.std(0)
+
+
+def planner_model(models, seed, variant):
+    if "ensemble" in variant:
+        return Ensemble(models, variant["ensemble"])
+    if "weights" in variant:
+        return Discounted(models[seed], variant["weights"])
+    return models[seed]
 
 
 class Watcher:
@@ -85,14 +146,17 @@ def main():
     rows, holes = [], HOLES if args.holes == ["all"] else args.holes
     for hole in holes:
         for method in args.methods:
+            models = []
             for seed in SEEDS:
                 model = build(method)
                 weights = args.runs / hole / method / f"seed{seed}" / "model.pt"
                 model.load_state_dict(torch.load(weights, map_location="cpu"))
-                model.to(device).eval()
+                models.append(model.to(device).eval())
+            for seed in SEEDS:
                 for name in args.variants:
                     torch.manual_seed(seed)
                     row = {"hole": hole, "method": method, "seed": seed, "variant": name}
+                    model = planner_model(models, seed, VARIANTS[name])
                     rows.append(row | evaluate(model, hole, VARIANTS[name], device))
                     print(rows[-1], flush=True)
     with args.out.open("w", newline="") as f:
