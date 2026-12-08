@@ -6,6 +6,8 @@ Writes, next to this file unless ``--out`` says otherwise:
     results.csv          one row per (hole, method): trials holed with a 95% Wilson interval, mean shots of the holed
                          trials, mean closest approach, and for the models the position R² over seeds
     seeds.csv            one row per (hole, method, seed)
+    tiers.csv            success rate per (tier, method) and over all holes, every trial pooled, with a 95% Wilson
+                         interval
     figures/holes.png    the 13 holes at the 64-pixel resolution the models see, easiest first
 """
 
@@ -76,6 +78,30 @@ def result_rows(cells):
     return rows
 
 
+def tier_rows(cells):
+    rows = []
+    for tier in ("easy", "medium", "hard", "all"):
+        for method in METHODS:
+            holed = [
+                x
+                for (hole, m, _), cell in cells.items()
+                if m == method and (tier == "all" or cell["tier"] == tier)
+                for x in cell["holed"]
+            ]
+            rate = metrics.success_rate(torch.tensor(holed, dtype=torch.float))
+            rows.append(
+                {
+                    "tier": tier,
+                    "method": method,
+                    "success_rate": round(rate.value, 4),
+                    "low": round(rate.low, 4),
+                    "high": round(rate.high, 4),
+                    "trials": rate.n,
+                }
+            )
+    return rows
+
+
 def seed_rows(cells):
     rows = []
     for (hole, method, seed), m in sorted(
@@ -115,6 +141,7 @@ def main():
     cells = load(args.runs)
     write_csv(args.out / "results.csv", result_rows(cells))
     write_csv(args.out / "seeds.csv", seed_rows(cells))
+    write_csv(args.out / "tiers.csv", tier_rows(cells))
     (args.out / "figures").mkdir(exist_ok=True)
     holes_figure(args.out / "figures" / "holes.png")
     print(f"{len(cells)} cells")

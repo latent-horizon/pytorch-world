@@ -1,5 +1,6 @@
 import resultsCsv from '../../../../experiments/minigolf/results.csv?raw'
 import seedsCsv from '../../../../experiments/minigolf/seeds.csv?raw'
+import tiersCsv from '../../../../experiments/minigolf/tiers.csv?raw'
 
 export type Row = Record<string, string>
 
@@ -11,6 +12,7 @@ function parse(text: string): Row[] {
 
 export const results = parse(resultsCsv)
 export const seeds = parse(seedsCsv)
+export const tiers = parse(tiersCsv)
 
 export const TIERS: [string, string][] = [
   ['easy', 'Easy · 4 shots'],
@@ -38,3 +40,12 @@ export const seedsOf = (hole: string, method: string) => seeds.filter((r) => r.h
 export const label = (hole: string) => hole[0].toUpperCase() + hole.slice(1)
 
 export const percent = (value: number) => `${Math.round(value * 100)}%`
+
+export const COLORS: Record<string, string> = {
+  random: 'var(--vp-c-text-3)',
+  sim_line: 'var(--tw-series-4)',
+  sim_path: 'var(--tw-series-3)',
+  sim_latent: 'color-mix(in srgb, var(--tw-series-1) 40%, var(--vp-c-bg))',
+  sigreg: 'var(--tw-series-1)',
+  slow_svreg: 'var(--tw-series-2)'
+}

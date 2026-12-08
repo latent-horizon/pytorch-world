@@ -13,9 +13,10 @@ Can a JEPA world model trained on random shots hole out on the 13 [mini-golf hol
 
 ```bash
 python run.py grid --workers 4          # every cell; resumes
-python aggregate.py                     # results.csv, seeds.csv, figures/holes.png
-python replay.py                        # figures/play_<hole>_<method>.gif
+python aggregate.py                     # results.csv, seeds.csv, tiers.csv, figures/holes.png
+python replay.py                        # figures/play_<hole>_<method>.gif: the game beside the model's view
+python replay.py --basins               # basins.csv: how far the bottom of each model's cost map lies from the cup
 python run.py grid --smoke              # a tiny run that checks the pipeline
 ```
 
-`results.csv` has one row per (hole, method): the share of trials holed with a 95% Wilson interval, the mean shots of holed trials, the closest approach to the cup as a share of the tee's path distance, and for the models the position R² of a linear probe on the model's prediction of the frame after a shot. `seeds.csv` has the same per seed. `runs/`, with each cell's `metrics.json` and weights, stays out of the repository.
+`results.csv` has one row per (hole, method): the share of trials holed with a 95% Wilson interval, the mean shots of holed trials, the closest approach to the cup as a share of the tee's path distance, and for the models the position R² of a linear probe on the model's prediction of the frame after a shot. `seeds.csv` has the same per seed, and `tiers.csv` the success rate per tier and over all holes with every trial pooled. `runs/`, with each cell's `metrics.json` and weights, stays out of the repository.

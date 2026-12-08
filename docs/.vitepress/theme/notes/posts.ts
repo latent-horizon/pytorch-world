@@ -5,9 +5,9 @@ export const POSTS = [
   {
     slug: 'minigolf',
     date: 'December 2026',
-    title: 'Can a JEPA world model play mini-golf?',
+    title: 'Mini-golf from pixels: a JEPA sinks the hard holes and lips out on the easy ones',
     summary:
-      'A JEPA trained on random shots holes 80% of trials on 13 holes from pixels, 97% on the hard ones. It loses the easy ones by hitting too hard.',
+      'A JEPA trained on random shots reaches an 80% success rate on 13 holes, 97% on the hard ones, with a view of what it sees as it plans. It loses the easy ones by hitting too hard.',
     image: golfHoles,
     tags: ['JEPA', 'planning', 'games']
   },

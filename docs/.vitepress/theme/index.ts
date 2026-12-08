@@ -9,6 +9,7 @@ import RegScatter from './notes/RegScatter.vue'
 import RegTraining from './notes/RegTraining.vue'
 import RegTrainingGrid from './notes/RegTrainingGrid.vue'
 import GolfMatrix from './notes/GolfMatrix.vue'
+import GolfSuccess from './notes/GolfSuccess.vue'
 import './horizon.css'
 import './notes/notes.css'
 
@@ -24,5 +25,6 @@ export default {
     app.component('RegLatentMaps', RegLatentMaps)
     app.component('NoteCards', NoteCards)
     app.component('GolfMatrix', GolfMatrix)
+    app.component('GolfSuccess', GolfSuccess)
   }
 } satisfies Theme

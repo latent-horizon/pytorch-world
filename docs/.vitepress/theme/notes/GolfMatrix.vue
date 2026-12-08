@@ -4,8 +4,8 @@ import { METHODS, MODELS, TIERS, holesIn, label, percent, result, seedsOf } from
 
 const MEASURES = {
   holed: {
-    label: 'Holed within the shot budget',
-    note: 'Share of trials from the tee that hole out, 3 seeds × 32 trials pooled (random: 32 trials).',
+    label: 'Success rate per hole',
+    note: 'Share of trials from the tee that hole out within the shot budget, 3 seeds × 32 trials pooled (random: 32 trials).',
     columns: METHODS
   },
   closest: {
