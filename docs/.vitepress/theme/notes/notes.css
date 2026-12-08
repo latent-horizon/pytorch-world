@@ -28,37 +28,6 @@
   margin: 28px 0 36px;
 }
 
-.tw-chart__controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 18px;
-}
-
-.tw-chart__controls button {
-  font-family: var(--tw-font-label);
-  font-size: 12px;
-  padding: 4px 12px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 999px;
-  color: var(--vp-c-text-2);
-  transition: all 0.15s ease;
-}
-
-.tw-chart__controls button:hover {
-  color: var(--vp-c-text-1);
-}
-
-.tw-chart__controls button.active {
-  background: var(--vp-c-text-1);
-  border-color: var(--vp-c-text-1);
-  color: var(--vp-c-bg);
-}
-
-.tw-chart__panel {
-  margin-bottom: 18px;
-}
-
 .tw-chart__title {
   font-family: var(--tw-font-label);
   font-size: 12px;
@@ -68,128 +37,10 @@
   margin-bottom: 6px;
 }
 
-.tw-chart__row {
-  display: grid;
-  grid-template-columns: 96px 1fr 104px;
-  align-items: center;
-  gap: 12px;
-  height: 26px;
-}
-
-.tw-chart__name {
-  font-size: 13px;
-  color: var(--vp-c-text-1);
-}
-
-.tw-chart__value {
-  font-family: var(--tw-font-label);
-  font-size: 12px;
-  color: var(--vp-c-text-2);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.tw-chart__track {
-  position: relative;
-  height: 100%;
-}
-
-.tw-chart__bar {
-  position: absolute;
-  top: 7px;
-  left: 0;
-  height: 12px;
-  border-radius: 0 4px 4px 0;
-  background: var(--vp-c-gray-2);
-  transition: width 0.3s ease;
-}
-
-.tw-chart__bar.strong,
-.tw-chart__dot.strong,
-.tw-chart__mean.strong {
-  background: var(--tw-cobalt);
-}
-
-.tw-chart__ci {
-  position: absolute;
-  top: 12px;
-  height: 2px;
-  background: var(--vp-c-text-2);
-  opacity: 0.6;
-  transition: all 0.3s ease;
-}
-
-.tw-chart__floor {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-left: 1px dashed var(--vp-c-text-3);
-  transition: left 0.3s ease;
-}
-
-.tw-chart__rule {
-  position: absolute;
-  top: 13px;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: var(--vp-c-divider);
-}
-
-.tw-chart__dot {
-  position: absolute;
-  top: 9px;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
-  border-radius: 50%;
-  background: var(--vp-c-text-3);
-  box-shadow: 0 0 0 2px var(--vp-c-bg);
-  opacity: 0.85;
-  transition: left 0.3s ease;
-}
-
-.tw-chart__mean {
-  position: absolute;
-  top: 5px;
-  width: 2px;
-  height: 16px;
-  margin-left: -1px;
-  background: var(--vp-c-text-1);
-  transition: left 0.3s ease;
-}
-
-.tw-chart__tip {
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  z-index: 2;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--vp-c-text-1);
-  color: var(--vp-c-bg);
-  font-family: var(--tw-font-label);
-  font-size: 11px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.tw-chart__image {
-  width: 100%;
-  border-radius: 8px;
-}
-
 .tw-chart figcaption {
   margin-top: 8px;
   font-size: 13px;
   color: var(--vp-c-text-2);
-}
-
-@media (max-width: 640px) {
-  .tw-chart__row {
-    grid-template-columns: 76px 1fr 80px;
-    gap: 8px;
-  }
 }
 
 .tw-maps {
@@ -333,10 +184,6 @@
   }
 }
 
-.tw-chart__spacer {
-  flex: 1;
-}
-
 .tw-lines {
   position: relative;
 }
@@ -450,4 +297,188 @@
   font-weight: 600;
   line-height: 1.35;
   color: var(--vp-c-text-1);
+}
+
+.tw-chart__heading {
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+
+.tw-chart__heading::first-letter {
+  text-transform: uppercase;
+}
+
+.tw-matrix {
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-matrix__head {
+  font-family: var(--tw-font-label);
+  font-size: 12px;
+  color: var(--vp-c-text-2);
+  text-align: center;
+  padding-bottom: 4px;
+}
+
+.tw-matrix__head.strong {
+  color: var(--vp-c-text-1);
+  font-weight: 600;
+}
+
+.tw-matrix__group {
+  grid-column: 1 / -1;
+  font-family: var(--tw-font-label);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--vp-c-text-2);
+  padding: 12px 0 4px;
+}
+
+.tw-matrix__task {
+  font-size: 13px;
+  color: var(--vp-c-text-1);
+  align-self: center;
+}
+
+.tw-matrix__cell {
+  position: relative;
+  height: 28px;
+  line-height: 28px;
+  text-align: center;
+  font-family: var(--tw-font-label);
+  font-size: 12px;
+  color: var(--vp-c-text-1);
+  border-radius: 4px;
+  cursor: default;
+}
+
+.tw-matrix__cell.best {
+  font-weight: 700;
+}
+
+.tw-matrix__cell.baseline {
+  color: var(--vp-c-text-2);
+  border: 1px dashed var(--vp-c-divider);
+}
+
+.tw-matrix__tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--vp-c-text-1);
+  color: var(--vp-c-bg);
+  font-size: 11px;
+  font-weight: 400;
+  pointer-events: none;
+}
+
+.tw-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-bottom: 10px;
+  font-family: var(--tw-font-label);
+  font-size: 12px;
+  color: var(--vp-c-text-2);
+}
+
+.tw-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tw-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.tw-scatter__mark {
+  stroke: var(--vp-c-bg);
+  stroke-width: 2px;
+  cursor: default;
+  transition: opacity 0.15s ease;
+}
+
+.tw-scatter__mark.dim {
+  opacity: 0.25;
+}
+
+.tw-scatter__key {
+  fill: none;
+  stroke: var(--vp-c-text-2);
+  stroke-width: 1.5px;
+}
+
+.tw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 8px 24px;
+}
+
+.tw-chart--compact {
+  margin: 0;
+}
+
+.tw-goals {
+  display: grid;
+  grid-template-columns: minmax(88px, 1fr) auto auto;
+  gap: 6px 20px;
+  align-items: center;
+}
+
+.tw-goals__head {
+  font-family: var(--tw-font-label);
+  font-size: 12px;
+  color: var(--vp-c-text-2);
+}
+
+.tw-goals__pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tw-goals__frame {
+  width: 72px;
+  height: 72px;
+  border-radius: 4px;
+  background-size: 400% 100%;
+  background-repeat: no-repeat;
+  box-shadow: 0 0 0 1px var(--vp-c-divider);
+}
+
+.tw-goals__arrow {
+  color: var(--vp-c-text-3);
+  font-size: 12px;
+}
+
+.tw-goals__far {
+  font-family: var(--tw-font-label);
+  font-size: 12px;
+  color: var(--vp-c-text-2);
+  min-width: 64px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .tw-goals {
+    grid-template-columns: 1fr;
+  }
+
+  .tw-goals__frame {
+    width: 56px;
+    height: 56px;
+  }
 }

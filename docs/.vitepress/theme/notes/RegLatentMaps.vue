@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import data from '../../../../experiments/regularizers/figures/latent_maps.json'
-import mazeMedium from '../../../../experiments/regularizers/figures/maze_medium.png'
-import mazeTwoRooms from '../../../../experiments/regularizers/figures/maze_two_rooms.png'
-import mazeUmaze from '../../../../experiments/regularizers/figures/maze_umaze.png'
-import { METHODS, TASKS } from './regularizers'
+import { METHODS } from './regularizers'
 
 type TaskMap = {
   name: string
@@ -14,12 +11,17 @@ type TaskMap = {
 }
 
 const MAPS = data as Record<string, TaskMap>
-const BACKGROUNDS: Record<string, string> = { umaze: mazeUmaze, medium: mazeMedium, two_rooms: mazeTwoRooms }
+const BACKGROUNDS = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>('../../../../experiments/regularizers/figures/maze_*.png', { eager: true, import: 'default' })
+  ).map(([path, url]) => [path.match(/maze_(.+)\.png$/)![1], url])
+)
 const INFERNO = ['#000004', '#160b39', '#420a68', '#6a176e', '#932667', '#bc3754', '#dd513a', '#f37819', '#fca50a', '#f6d746']
 const RADIUS = 0.08
 const PAD = 0.06
 
-const task = ref('medium')
+const props = withDefaults(defineProps<{ task: string; caption?: boolean }>(), { caption: true })
+const task = computed(() => props.task)
 const selected = ref<Set<number> | null>(null)
 const canvases = ref<HTMLCanvasElement[]>([])
 let background: HTMLImageElement | null = null
@@ -113,18 +115,7 @@ onMounted(() => {
 
 <template>
   <figure class="tw-chart">
-    <div class="tw-chart__controls" role="tablist">
-      <button
-        v-for="[key, label] in TASKS"
-        :key="key"
-        role="tab"
-        :aria-selected="task === key"
-        :class="{ active: task === key }"
-        @click="task = key"
-      >
-        {{ label }}
-      </button>
-    </div>
+    <div class="tw-chart__heading">{{ current.name }}</div>
     <div class="tw-maps">
       <div v-for="panel in panels" :key="panel.key" class="tw-maps__panel" :class="{ best: panel.key === best }">
         <div class="tw-maps__label">{{ panel.label }}</div>
@@ -137,14 +128,16 @@ onMounted(() => {
         <div v-for="line in panel.note" :key="line" class="tw-maps__note">{{ line }}</div>
       </div>
     </div>
-    <div class="tw-maps__legend">
-      <span>near the top-left corner</span>
+    <div v-if="props.caption" class="tw-maps__legend">
+      <span>near the reference state</span>
       <span class="tw-maps__ramp" />
       <span>far, along the path</span>
     </div>
-    <figcaption>
-      1500 states, first seed. Each latent is projected on its two leading principal components and colored by the
-      shortest-path distance from the top-left corner. Hover any panel to highlight the same states in all of them.
+    <figcaption v-if="props.caption">
+      First seed. Each latent is projected on its two leading principal components and colored by the shortest-path
+      distance from a reference state: the top-left corner in the point mazes (1500 random states), the start in the
+      puzzles (the agent on every free cell, the rest of the puzzle as at the start). Hover any panel to highlight the
+      same states in all of them.
     </figcaption>
   </figure>
 </template>

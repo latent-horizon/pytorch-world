@@ -12,11 +12,37 @@ function parse(text: string): Row[] {
 export const results = parse(resultsCsv)
 export const seeds = parse(seedsCsv)
 
-export const TASKS: [string, string][] = [
-  ['umaze', 'U-maze'],
-  ['medium', 'Medium'],
-  ['two_rooms', 'Two-Rooms']
+export const GROUPS: [string, string][] = [
+  ['point', 'Point mazes'],
+  ['top', 'Puzzles, top view'],
+  ['first_person', 'Puzzles, first-person view']
 ]
+
+const PUZZLES: [string, string][] = [
+  ['maze', 'Maze'],
+  ['key_door', 'Key-door'],
+  ['sokoban', 'Sokoban'],
+  ['ice', 'Ice'],
+  ['checkpoints', 'Checkpoints']
+]
+
+export type Task = { key: string; label: string; group: string; name: string }
+
+export const TASKS: Task[] = [
+  { key: 'umaze', label: 'U-maze', group: 'point', name: 'U-maze' },
+  { key: 'medium', label: 'Medium', group: 'point', name: 'Medium' },
+  { key: 'two_rooms', label: 'Two-Rooms', group: 'point', name: 'Two-Rooms' },
+  ...['top', 'first_person'].flatMap((view) =>
+    PUZZLES.map(([puzzle, label]) => ({
+      key: `${puzzle}_${view}`,
+      label,
+      group: view,
+      name: `${label}, ${view === 'top' ? 'top' : 'first-person'}`
+    }))
+  )
+].filter((task) => results.some((row) => row.task === task.key))
+
+export const tasksIn = (group: string) => TASKS.filter((task) => task.group === group)
 
 export const METHODS: [string, string][] = [
   ['sigreg', 'SIGReg'],
