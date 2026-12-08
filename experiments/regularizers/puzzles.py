@@ -5,6 +5,7 @@ heading for rendering; the graph holds every valid state and its four moves, so 
 moves, through doors, box pushes, ice slides and checkpoint orders.
 """
 
+import functools
 from collections import deque
 
 import torch
@@ -70,6 +71,11 @@ class StateGraph:
                     queue.append(j)
         return dist
 
+    @functools.cached_property
+    def distances(self):
+        """Moves between every pair of states ``(N, N)``, ``UNREACHABLE`` where none."""
+        return torch.stack([self.from_state(i) for i in range(len(self.states))])
+
     def full(self, idx, heading):
         """Environment states ``(N, 7)`` for state indices ``idx`` and headings."""
         return torch.cat([self.tensor[idx], heading.float()[:, None]], 1)
@@ -99,15 +105,16 @@ class PuzzleTask:
         return idx, torch.randint(len(DIRECTIONS), (n,), generator=generator)
 
     def data(self, n, steps, generator, device, keep=0.8):
-        """Sticky random walks from random valid states: ``pixels``, ``actions`` and agent ``states`` ``(n, T, ...)``."""
+        """Sticky random walks from random valid states: ``pixels``, ``actions``, agent ``states`` and graph ``index``."""
         env = self.make(n, device)
         idx, heading = self._random(n, generator)
         action = torch.rand(n, 2, generator=generator) * 2 - 1
-        frames, actions, positions = [], [], []
+        frames, actions, positions, indices = [], [], [], []
         for t in range(steps):
             state = self.graph.full(idx, heading)
             frames.append(env.render(state.to(device)).cpu())
             positions.append(state[:, :2])
+            indices.append(idx)
             fresh = torch.rand(n, 2, generator=generator) * 2 - 1
             action = torch.where(torch.rand(n, 1, generator=generator) < keep, action, fresh) if t else fresh
             if t == steps - 1:
@@ -124,24 +131,30 @@ class PuzzleTask:
             "pixels": torch.stack(frames, 1),
             "actions": torch.stack(actions, 1),
             "states": torch.stack(positions, 1),
+            "index": torch.stack(indices, 1),
         }
 
-    def pairs(self, env, n, generator, sources=200):
-        """``n`` random state pairs that are connected, and the number of moves from the first to the second."""
-        a, b, path, per = [], [], [], max(1, n // sources)
-        while len(path) < n:
-            src = int(torch.randint(len(self.graph.states), (1,), generator=generator))
-            dist = self.graph.from_state(src)
-            reachable = (dist > 0).nonzero().flatten()
-            if not len(reachable):
-                continue
-            pick = reachable[torch.randint(len(reachable), (per,), generator=generator)]
-            a += [src] * per
-            b += pick.tolist()
-            path += dist[pick].tolist()
-        a, b = torch.tensor(a[:n]), torch.tensor(b[:n])
-        heading = torch.randint(len(DIRECTIONS), (2, n), generator=generator)
-        return self.graph.full(a, heading[0]), self.graph.full(b, heading[1]), torch.tensor(path[:n], dtype=torch.float)
+    def identity(self, data):
+        """What locates each step of ``data`` for ``path``: its state index in the graph."""
+        return data["index"]
+
+    def targets(self, env, n, generator):
+        """``n`` random states, as graph indices."""
+        return torch.randint(len(self.graph.states), (n,), generator=generator)
+
+    def states_of(self, idx):
+        return self.graph.full(idx, torch.zeros(len(idx)))
+
+    def path(self, env, a, b):
+        """Moves from states ``a`` to states ``b`` (graph indices); negative where ``b`` cannot be reached."""
+        return self.graph.distances[a, b].float()
+
+    def goal_frames(self, env, states):
+        """Every heading of each goal state ``(n, 7)``, rendered ``(n, 4, C, H, W)``: success ignores heading."""
+        n = len(states)
+        views = states.repeat_interleave(len(DIRECTIONS), 0).clone()
+        views[:, 6] = torch.arange(len(DIRECTIONS), device=views.device).repeat(n).to(views)
+        return env.render(views).unflatten(0, (n, len(DIRECTIONS)))
 
     def map_points(self, env):
         """The agent at every free cell, other parts of the state as at the start; color is moves from the start."""

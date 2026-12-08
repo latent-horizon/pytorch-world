@@ -64,3 +64,21 @@ def test_goal_policy_with_and_without_chunks():
     policy = evaluation.goal_policy(lewm(6).eval(), chunked, env.render(goal), action_dim=2, execute=1)
     actions = [policy(env.reset(start)) for _ in range(4)]
     assert all(a.shape == (4, 2) for a in actions) and policy.calls == 2
+
+
+def test_goal_policy_plans_from_recent_frames_and_actions():
+    env = TwoRooms(batch_size=4, size=16)
+    start, goal = env.tasks(torch.Generator().manual_seed(0))
+    seen = []
+
+    def planner(model, z, goal, past_actions=None):
+        seen.append((z.size(1), None if past_actions is None else past_actions.shape[1], goal.shape))
+        return torch.full((len(z), 2, 2), float(len(seen)))
+
+    goals = torch.stack([env.render(goal), env.render(goal)], 1)
+    policy = evaluation.goal_policy(lewm().eval(), planner, goals, context=3)
+    obs = env.reset(start)
+    actions = [policy(obs) for _ in range(4)]
+    assert [s[:2] for s in seen] == [(1, None), (2, 1), (3, 2), (3, 2)]
+    assert seen[0][2] == (4, 2, 32)
+    assert actions[3].shape == (4, 2) and actions[3][0, 0] == 4

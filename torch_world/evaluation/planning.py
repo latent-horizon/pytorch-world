@@ -156,21 +156,51 @@ def random_policy(env) -> Callable[[Tensor], Tensor]:
 
 
 def goal_policy(
-    model, planner, goal_images: Tensor, action_dim: int | None = None, execute: int = 1, **encode
+    model,
+    planner,
+    goal_images: Tensor,
+    action_dim: int | None = None,
+    execute: int = 1,
+    context: int = 1,
+    **encode,
 ) -> Callable[[Tensor], Tensor]:
     """Closed-loop policy that plans with ``planner(model, z, goal)`` from each observation toward goal images.
 
     Observations and ``goal_images`` ``(B, C, H, W)`` are encoded with ``model.encode`` (one frame, on the model's
-    device; ``encode`` holds extra keyword arguments). Without ``action_dim`` the policy runs the first planned action
-    and plans again. When the planner's steps are chunks of ``k`` environment actions (a model trained with a
-    frameskip of ``k``), pass the environment's ``action_dim``: the policy runs ``execute`` chunks, one action per call,
-    before planning again, and needs ``reset()`` between episodes.
+    device; ``encode`` holds extra keyword arguments). ``goal_images`` ``(B, K, C, H, W)`` give ``K`` acceptable goal
+    images each, encoded to ``(B, K, ...)``; the model's ``cost`` then has to take the set. Without ``action_dim`` the
+    policy runs the first planned action and plans again. When the planner's steps are chunks of ``k`` environment
+    actions (a model trained with a frameskip of ``k``), pass the environment's ``action_dim``: the policy runs
+    ``execute`` chunks, one action per call, before planning again, and needs ``reset()`` between episodes.
+
+    ``context > 1`` plans from the latents of the last ``context`` observations, ``(B, T0, ...)``, and passes the
+    actions taken between them as ``past_actions`` ``(B, T0 - 1, action_dim)``, as ``CEM`` accepts. Use it
+    when one frame does not identify the state (a first-person view) and the model was trained with that much history;
+    create a new policy for each batch of episodes.
     """
     from torch_world.planning.mpc import RecedingHorizon
 
     device = next(model.parameters()).device
     with torch.no_grad():
-        goal = model.encode(goal_images[:, None].to(device), **encode)[:, 0]
+        sets = goal_images.dim() == 5
+        goal = model.encode((goal_images if sets else goal_images[:, None]).to(device), **encode)
+        goal = goal if sets else goal[:, 0]
+
+    if context > 1:
+        if action_dim is not None:
+            raise ValueError("goal_policy plans from context only one action at a time; leave action_dim unset")
+        latents, taken = [], []
+
+        def step(obs: Tensor) -> Tensor:
+            latents.append(model.encode(obs[:, None].to(device), **encode))
+            del latents[:-context]
+            past = torch.stack(taken[len(taken) - len(latents) + 1 :], 1) if len(latents) > 1 else None
+            first = planner(model, torch.cat(latents, 1), goal, past_actions=past)[:, 0]
+            taken.append(first)
+            del taken[: -(context - 1)]
+            return first.to(obs.device)
+
+        return step
 
     def plan(obs: Tensor) -> Tensor:
         return planner(model, model.encode(obs[:, None].to(device), **encode), goal).to(obs.device)

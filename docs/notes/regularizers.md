@@ -17,25 +17,25 @@ A JEPA world model trained end to end, with no EMA target and no stop-gradient, 
 
 Hard goals make the planner go around walls: at least 5 cells away in the U-maze, 7 in Medium, the other room in Two-Rooms. In the puzzles the hard goal is the whole puzzle, from its own start: 10 moves on ice, 32 in Sokoban, 82 to 110 in the others. Easy goals sit 1–2 cells away, in the same room, or 2–6 moves from solving the puzzle.
 
+The planner starts from the last three frames and the two actions between them, the context the models were trained with, and a puzzle goal counts in any heading: the cost is to the nearest of the goal's four views. A single first-person frame does not tell where the agent is: in the maze, 73% of the views are pixel-identical to a view from another cell. Planning from one frame toward one goal view, SIGReg reached 16% of the easy first-person maze goals; with context and any heading, 69%.
+
 <RegMatrix measure="success_hard" />
 
-In the point mazes, Slow SVReg reaches 42%, 51% and 50% of the hard goals, and every other regularizer does no better than random actions in the mazes. No regularizer solves a single puzzle from its start, in either view; random actions solve ice 9% of the time.
+In the point mazes, Slow SVReg reaches 41%, 46% and 55% of the hard goals; no other regularizer reaches 8% in the mazes. No regularizer solves a single puzzle from its start, in either view; random actions solve ice 9% of the time.
 
 <RegMatrix measure="success_easy" />
 
-Easy goals separate the methods in the puzzles. From above, SIGReg beats random actions by a wide margin on four of the five: 100% in the maze, 73% in key-door, 41% on ice and 91% in checkpoints. The only other regularizer above random is SVReg in checkpoints (33% against 19%). Slow SVReg stays at or below random on every top-view puzzle. In first person, only checkpoints is solved well above random (SIGReg 74%, Slow SVReg 50%). Sokoban defeats every method in both views.
+Easy goals separate the methods in the puzzles, and SIGReg wins in both views. From above it reaches 100% in the maze, 74% in key-door, 51% on ice and 92% in checkpoints, against 47%, 31%, 9% and 19% for random actions. In first person it reaches 69%, 40%, 27% and 86%. Sokoban defeats every method in both views. Slow SVReg stays at or below random on every top-view puzzle.
 
 ## What predicts planning
 
-In the point mazes, planning follows the latent's geometry: whether distance in the latent follows the path through the maze. Across all 52 task–method pairs, distance fidelity still tracks hard-goal success, because the only hard successes are in the point mazes.
+In the point mazes, planning follows the latent's geometry: whether the planning cost follows the path through the maze (Spearman 0.66 between ρ and hard-goal success over the 12 point-maze cells). Slow SVReg's ρ is 0.81–0.82 in the mazes, SIGReg's 0.19–0.27.
 
 <RegScatter measure="distance_rho" level="hard" />
 
-The puzzles break that rule. Sokoban and checkpoints from above give Slow SVReg a ρ of 0.75 and 0.71, yet it reaches only 2% and 17% of their easy goals, no better than random actions. What predicts easy-goal success in the puzzles is whether the agent's position can be read from the latent at all.
+The puzzles break that rule, and position does not replace it. Over the 40 puzzle cells, the rank correlation with easy-goal success is 0.10 for distance ρ and 0.08 for position R². Slow SVReg's ρ is 0.73 in checkpoints from above, yet it reaches 17% of the easy goals; SIGReg's first-person maze probe reads no position at all (R² −0.07), yet it reaches 69%. The effective dimension tracks puzzle success best (0.44): SIGReg keeps 10–25 dimensions on every puzzle.
 
 <RegScatter measure="position_r2" level="easy" />
-
-SIGReg's probe reads the agent's position from every top-view puzzle (R² 0.81–0.98). Slow SVReg's reaches 0.74 on ice and at most 0.25 on the other four. In first person every method's R² drops, and SIGReg keeps the most: 0.68 on ice, 0.53 in Sokoban, 0.44 in checkpoints.
 
 <RegMatrix measure="distance_rho" />
 
@@ -96,9 +96,9 @@ A low prediction loss is not a good sign on its own. On Medium, VICReg's predict
 ## Summary
 
 - In the point mazes, Slow SVReg is the only regularizer that plans to far goals, and planning follows the latent's geometry.
-- No regularizer solves a puzzle from its start; CEM with horizon 8 on a 64×64 latent does not plan 10–110 discrete moves ahead here.
-- On easy puzzle goals SIGReg wins from above, and the predictor is whether the latent encodes the agent's position, not its distance fidelity.
-- First-person views are much harder: position is barely decodable and only checkpoints beats random actions.
+- No regularizer solves a puzzle from its start; CEM with horizon 8 does not plan 10–110 discrete moves ahead here.
+- On easy puzzle goals SIGReg wins in both views; neither distance fidelity nor a position probe predicts which method plans in the puzzles.
+- First person needs context: one frame is ambiguous, and planning from three frames toward a goal in any heading lifts SIGReg above random actions on four of the five first-person puzzles, up from one with a single frame.
 - One weight and one learning rate per method for all tasks; the paper tunes both per task, and VICReg would likely do better with a larger covariance weight. The models are small (4-layer ViT, 64×64 pixels, 5 epochs, 10–13 GPU-minutes of training each).
 
 Setup, commands and raw tables: [`experiments/regularizers`](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/regularizers).

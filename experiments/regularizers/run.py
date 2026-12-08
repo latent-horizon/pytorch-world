@@ -4,9 +4,14 @@
     python run.py grid --workers 4                               # every cell not yet done, 4 at a time
     python run.py grid --tasks maze_top ice_top                  # the cells of some tasks only
 
-Each cell writes to ``runs/<task>/<reg>/seed<k>/``: ``metrics.json`` (planning success per episode, distance
-fidelity, position R², effective dimension, training losses), ``model.pt`` and, for the first seed, ``latents.pt``
-for the latent-map figure. A cell whose ``metrics.json`` exists is skipped, so an interrupted grid resumes.
+Each cell writes to ``runs/<task>/<reg>/seed<k>/``: ``model.pt`` and ``training.json`` (losses, minutes),
+``metrics.json`` (planning success per episode, distance fidelity, position R², effective dimension) and, for the
+first seed, ``latents.pt`` for the latent-map figure. A cell whose ``metrics.json`` exists is skipped, so an
+interrupted grid resumes; a cell with a trained model and no ``metrics.json`` is only evaluated again.
+
+The model plans and is probed from context: the planner starts from the last ``history`` frames and the actions
+between them, probes read the model's prediction of a step from the steps before it, and a goal is reached in any
+heading (the cost is to the nearest of the goal's views).
 ``aggregate.py`` turns the runs into tables and figures.
 """
 
@@ -107,7 +112,7 @@ class PointTask:
     """A continuous point task: the point mazes and Two-Rooms, with the interface every task of the grid shares."""
 
     def __init__(self, name, make, levels, steps, path):
-        self.name, self._make, self.levels, self.path = name, make, levels, path
+        self.name, self._make, self.levels, self._path = name, make, levels, path
         self.steps = {level: steps for level in LEVELS}
 
     def make(self, n, device):
@@ -116,9 +121,20 @@ class PointTask:
     def data(self, n, steps, generator, device):
         return self.make(n, device).collect(steps, generator=generator)
 
-    def pairs(self, env, n, generator):
-        a, b = env.free(n, generator=generator), env.free(n, generator=generator)
-        return a, b, self.path(env, a, b).cpu()
+    def identity(self, data):
+        return data["states"]
+
+    def targets(self, env, n, generator):
+        return env.free(n, generator=generator)
+
+    def states_of(self, points):
+        return points
+
+    def path(self, env, a, b):
+        return self._path(env, a.to(env.device), b.to(env.device)).cpu()
+
+    def goal_frames(self, env, states):
+        return env.render(states)[:, None]
 
     def map_points(self, env):
         points = env.free(SCALE["map"], generator=torch.Generator().manual_seed(6))
@@ -157,6 +173,39 @@ TASKS = {
 }
 
 
+class AnyGoal:
+    """``model`` whose cost to a set of goal latents ``(B, K, ...)`` is the cost to the nearest of them."""
+
+    def __init__(self, model):
+        self.model, self.history = model, model.history
+
+    def parameters(self):
+        return self.model.parameters()
+
+    def encode(self, pixels):
+        return self.model.encode(pixels)
+
+    def rollout(self, z, actions):
+        return self.model.rollout(z, actions)
+
+    def cost(self, z, goals):
+        return torch.stack([self.model.cost(z, goals[:, k]) for k in range(goals.size(1))]).amin(0)
+
+
+@torch.no_grad()
+def in_context(model, data, device):
+    """The model's prediction of every step from the ``history`` steps before it: ``(N, T - history, D)``."""
+    frames, actions = data["pixels"].to(device), data["actions"].to(device)
+    z = encode(model, frames.flatten(0, 1)).unflatten(0, frames.shape[:2])
+    h = model.history
+    windows = z.unfold(1, h, 1)[:, :-1].movedim(-1, -2)
+    acts = actions.unfold(1, h, 1)[:, :-1].movedim(-1, -2)
+    pred = torch.cat(
+        [model.predict(w, a)[:, -1] for w, a in zip(windows.flatten(0, 1).split(512), acts.flatten(0, 1).split(512))]
+    )
+    return z, pred.unflatten(0, windows.shape[:2])
+
+
 def plan(task, policy_for, device):
     """Success per episode ``{level: [bool] * 32}`` of closed-loop planning from fixed starts and goals."""
     spec, out = TASKS[task], {}
@@ -164,7 +213,7 @@ def plan(task, policy_for, device):
     for level in LEVELS:
         start, goal = spec.goals(env, level, SCALE["tasks"], torch.Generator().manual_seed(1))
         start, goal = start.to(device), goal.to(device)
-        policy = policy_for(env, env.render(goal))
+        policy = policy_for(env, spec.goal_frames(env, goal))
         result = evaluation.goal_reaching(
             env, {"p": policy}, start, goal, steps=SCALE["steps"] or spec.steps[level], success="reached"
         )
@@ -185,24 +234,41 @@ def run_cell(task, reg, seed, out_dir, device):
         (out / "metrics.json").write_text(json.dumps({"task": task, "reg": reg, "seed": seed, "success": success}))
         return
 
-    data = spec.data(SCALE["episodes"], 65, torch.Generator().manual_seed(0), device)
     held_out = spec.data(SCALE["held_out"], 17, torch.Generator().manual_seed(2), device)
-    loader = DataLoader(TrajectoryDataset(data, window=4), batch_size=128, shuffle=True, drop_last=True)
-    torch.manual_seed(seed)
     model = build(reg)
-    log = fit(model, loader, epochs=SCALE["epochs"], clip=1.0, device=device)
-    train_minutes = (time.time() - tic) / 60
-    torch.save(model.state_dict(), out / "model.pt")
+    if (out / "model.pt").exists() and (out / "training.json").exists():
+        model.load_state_dict(torch.load(out / "model.pt", map_location="cpu"))
+        model.to(device).eval()
+        training = json.loads((out / "training.json").read_text())
+    else:
+        data = spec.data(SCALE["episodes"], 65, torch.Generator().manual_seed(0), device)
+        loader = DataLoader(TrajectoryDataset(data, window=4), batch_size=128, shuffle=True, drop_last=True)
+        torch.manual_seed(seed)
+        log = fit(model, loader, epochs=SCALE["epochs"], clip=1.0, device=device)
+        training = {"train_minutes": (time.time() - tic) / 60, "losses": {k: v[::10] for k, v in log.items()}}
+        torch.save(model.state_dict(), out / "model.pt")
+        (out / "training.json").write_text(json.dumps(training))
 
     env = spec.make(1, device)
-    a, b, path = spec.pairs(env, SCALE["probe"], torch.Generator().manual_seed(5))
-    cost = model.cost(encode(model, env.render(a.to(device)))[:, None], encode(model, env.render(b.to(device)))).cpu()
-    frames, states = held_out["pixels"].to(device), held_out["states"].to(device)
-    z = encode(model, frames.flatten(0, 1)).unflatten(0, frames.shape[:2])
-    half = len(frames) // 2
+    z, belief = in_context(model, held_out, device)
+    h = model.history
+    where, states = spec.identity(held_out)[:, h:], held_out["states"][:, h:].to(device)
+    half = len(belief) // 2
     probe = metrics.linear_probe(
-        z[:half].flatten(0, 1), states[:half].flatten(0, 1), z[half:].flatten(0, 1), states[half:].flatten(0, 1)
+        belief[:half].flatten(0, 1),
+        states[:half].flatten(0, 1),
+        belief[half:].flatten(0, 1),
+        states[half:].flatten(0, 1),
     )
+    g = torch.Generator().manual_seed(5)
+    pick = torch.randint(belief.shape[0] * belief.shape[1], (SCALE["probe"],), generator=g)
+    targets = spec.targets(env, SCALE["probe"], g)
+    path = spec.path(env, where.flatten(0, 1)[pick], targets)
+    goals = spec.goal_frames(env, spec.states_of(targets).to(device))
+    with torch.no_grad():
+        goal_latents = model.encode(goals.flatten(0, 1)[:, None])[:, 0].unflatten(0, goals.shape[:2])
+        cost = AnyGoal(model).cost(belief.flatten(0, 1)[pick.to(device)][:, None], goal_latents).cpu()
+    reachable = path >= 0
 
     if seed == SEEDS[0]:
         states, points, color = spec.map_points(env)
@@ -210,18 +276,20 @@ def run_cell(task, reg, seed, out_dir, device):
         torch.save({"points": points.cpu(), "color": color.cpu(), "latents": latents.half()}, out / "latents.pt")
 
     cem = CEM(horizon=8, action_dim=2, num_samples=128, num_elites=16, iterations=5, bounds=(-1, 1), objective="path")
-    success = plan(task, lambda env, goals: evaluation.goal_policy(model, cem, goals), device)
+    success = plan(
+        task, lambda env, goals: evaluation.goal_policy(AnyGoal(model), cem, goals, context=model.history), device
+    )
     result = {
         "task": task,
         "reg": reg,
         "seed": seed,
         "success": success,
-        "distance_rho": spearman(cost, path),
+        "distance_rho": spearman(cost[reachable], path[reachable]),
         "position_r2": probe.score,
         "eff_dim": plots.participation_ratio(z.flatten(0, 1)),
-        "train_minutes": train_minutes,
-        "total_minutes": (time.time() - tic) / 60,
-        "losses": {k: v[::10] for k, v in log.items()},
+        "train_minutes": training["train_minutes"],
+        "eval_minutes": (time.time() - tic) / 60,
+        "losses": training["losses"],
     }
     (out / "metrics.json").write_text(json.dumps(result))
 

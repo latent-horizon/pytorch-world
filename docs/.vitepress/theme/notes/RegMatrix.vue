@@ -5,8 +5,8 @@ import { BASELINE, GROUPS, HIGHLIGHT, METHODS, percent, result, seedsOf, tasksIn
 const MEASURES = {
   success_hard: { label: 'Hard-goal success', note: 'Planning success on hard goals, 3 seeds × 32 goals pooled.', success: true },
   success_easy: { label: 'Easy-goal success', note: 'Planning success on easy goals, 3 seeds × 32 goals pooled.', success: true },
-  distance_rho: { label: 'Distance fidelity ρ', note: 'Spearman ρ between latent cost and the shortest path, mean of 3 seeds.', success: false },
-  position_r2: { label: 'Position R²', note: 'How well a linear probe reads the agent position from the latent, mean of 3 seeds.', success: false },
+  distance_rho: { label: 'Distance fidelity ρ', note: 'Spearman ρ between the planning cost (from 3 frames of context) and the shortest path, mean of 3 seeds.', success: false },
+  position_r2: { label: 'Position R²', note: 'How well a linear probe reads the agent position from the model’s prediction given 3 frames, mean of 3 seeds.', success: false },
   eff_dim: { label: 'Effective dimension', note: 'Participation ratio of the latent covariance, mean of 3 seeds; low means collapse.', success: false }
 } as const
 
