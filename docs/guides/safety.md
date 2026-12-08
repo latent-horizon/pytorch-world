@@ -1,6 +1,6 @@
 # Safety filters
 
-> Nakamura, Peters and Bajcsy, *Generalizing Safety Beyond Collision-Avoidance via Latent-Space Reachability Analysis*, 2025. [Paper](https://arxiv.org/abs/2502.00935) · [Code](https://github.com/CMU-IntentLab/latent-safety) · [Notebook](../examples/safety/latent_safety_filter.ipynb)
+> Nakamura, Peters and Bajcsy, *Generalizing Safety Beyond Collision-Avoidance via Latent-Space Reachability Analysis*, 2025. [Paper](https://arxiv.org/abs/2502.00935) · [Code](https://github.com/CMU-IntentLab/latent-safety) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/safety/latent_safety_filter.ipynb)
 
 `torch_world.safety` puts a safety layer on top of any [`WorldModel`](../api/models.md): it does not change the model and does not care how it was trained. Safety is defined by examples in the model's latent space, made predictive by Hamilton-Jacobi reachability in imagination, and enforced by a filter in front of any policy: a planner, a learned policy or a person at a teleoperation console.
 
@@ -81,7 +81,7 @@ $\epsilon > 0$ leaves room for errors of the learned value and of the predicted 
 
 ## In the notebook
 
-[safety/latent_safety_filter](../examples/safety/latent_safety_filter.ipynb) draws two red pools on PLDM's Two-Rooms floor, trains PLDM on random-action episodes, the margin on frames labeled by whether the point is inside a pool, and the value function in PLDM's imagination. A goal-reaching CEM planner that knows nothing of the pools then runs with and without the filter.
+[safety/latent_safety_filter](https://github.com/latent-horizon/pytorch-world/blob/main/examples/safety/latent_safety_filter.ipynb) draws two red pools on PLDM's Two-Rooms floor, trains PLDM on random-action episodes, the margin on frames labeled by whether the point is inside a pool, and the value function in PLDM's imagination. A goal-reaching CEM planner that knows nothing of the pools then runs with and without the filter.
 
 The run uses 100 tasks, 60 steps each, with success counted when the goal is reached at any step. Rates carry 95% Wilson intervals. "Failure" means the point entered a pool at any step.
 

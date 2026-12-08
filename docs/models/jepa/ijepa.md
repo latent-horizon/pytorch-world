@@ -1,6 +1,6 @@
 # I-JEPA
 
-> Assran et al., *Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture*, CVPR 2023. [Paper](https://arxiv.org/abs/2301.08243) · [Code](https://github.com/facebookresearch/ijepa) · [Notebook](../../examples/vision/ijepa.ipynb)
+> Assran et al., *Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture*, CVPR 2023. [Paper](https://arxiv.org/abs/2301.08243) · [Code](https://github.com/facebookresearch/ijepa) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/vision/ijepa.ipynb)
 
 I-JEPA encodes one large visible context block of an image and predicts the features of several target blocks. Targets are layer-normalized features of an EMA copy of the encoder, so the model never reconstructs pixels. The loss is smooth L1.
 

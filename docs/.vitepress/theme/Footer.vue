@@ -42,7 +42,7 @@ const columns = computed(() => [
       [t('Environments'), l('/environments/')],
       [t('Datasets'), l('/datasets/')],
       [t('Planning'), l('/guides/planning')],
-      [t('Notebooks'), l('/examples/intro')],
+      [t('Notes'), l('/notes/')],
       [t('API reference'), l('/api/')]
     ]
   },

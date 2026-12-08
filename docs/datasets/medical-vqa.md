@@ -1,6 +1,6 @@
 # Medical VQA
 
-`MedicalVQA` turns one or more [MedMNIST](medmnist.md) datasets into visual question answering, with templated questions in the style of the [MMBU challenge](https://akiranishii.github.io/mmbu-challenge/). It is the data of the [VL-JEPA notebook](../examples/vqa/vljepa.ipynb).
+`MedicalVQA` turns one or more [MedMNIST](medmnist.md) datasets into visual question answering, with templated questions in the style of the [MMBU challenge](https://akiranishii.github.io/mmbu-challenge/). It is the data of the [VL-JEPA notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/vqa/vljepa.ipynb).
 
 ## Questions
 

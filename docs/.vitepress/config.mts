@@ -14,8 +14,6 @@ function site(key: string) {
   const l = (link: string) => prefix + link
   const page = (text: string, link: string): Item => ({ text: t(text), link })
   const group = (text: string, items: Item[], collapsed = true): Item => ({ text: t(text), items, collapsed })
-  const envs = (dir: string, names: string[]): Item[] =>
-    names.map((name) => page(name, l(`/examples/envs/${dir}/${name.toLowerCase()}_v0`)))
 
   const gettingStarted: Item[] = [
     page('Overview', l('/')),
@@ -91,90 +89,13 @@ function site(key: string) {
     group('World action models', [page('Overview', l('/models/wam/')), page('DreamZero', l('/models/wam/dreamzero'))])
   ]
 
-  const environments: Item[] = [
-    page('Overview', l('/environments/')),
-    group('Planning puzzles', envs('puzzles', ['Checkpoints', 'IceMaze', 'KeyDoor', 'Maze', 'Sokoban'])),
-    group(
-      'Control',
-      envs('control', ['BallPlate', 'CartpoleSwingup', 'DoubleCartpole', 'ReactionWheel', 'NewtonAcrobot', 'NewtonPendulum'])
-    ),
-    group(
-      'Navigation and locomotion',
-      envs('navigation', ['Macaw', 'PointMass', 'DifferentialParking', 'HurdleHopper', 'PayloadTransport', 'PlanarQuadrotor'])
-    ),
-    group(
-      'Manipulation',
-      envs('manipulation', [
-        'BlockStack', 'BoxGate', 'DoorOpen', 'DrawerOpen', 'ObstacleArm', 'PegInsertion', 'PickPlace', 'PuckPush',
-        'PuckSlide', 'PushT', 'RobotCube', 'RobotCubeSO101', 'SpatialArm', 'FrankaCubeLift', 'FrankaObstacleReach',
-        'FrankaTablePush'
-      ]),
-      true
-    ),
-    group('Benchmark suites', [
-      page('OGBench', l('/examples/envs/ogbench')),
-      page('OCBench', l('/examples/envs/ocbench')),
-      page('DMControl', l('/examples/envs/dmcontrol')),
-      page('Meta-World', l('/examples/envs/metaworld')),
-      page('ManiSkill', l('/examples/envs/maniskill')),
-      page('MyoSuite', l('/examples/envs/myosuite')),
-      page('RoboDojo', l('/examples/envs/robodojo')),
-      page('RoboCasa', l('/examples/envs/robocasa'))
-    ])
-  ]
+  const environments: Item[] = [page('Overview', l('/environments/'))]
 
   const datasets: Item[] = [
     page('Overview', l('/datasets/')),
     page('Trajectories', l('/datasets/trajectories')),
     page('MedMNIST', l('/datasets/medmnist')),
     page('Medical VQA', l('/datasets/medical-vqa'))
-  ]
-
-  const notebooks: Item[] = [
-    page('Quick start', l('/examples/quickstart')),
-    page('Tour', l('/examples/intro')),
-    page('Custom model', l('/examples/custom_model')),
-    group('Comparisons', [
-      page('Main benchmark', l('/examples/comparisons/main_benchmark')),
-      page('Frozen vs end-to-end encoders', l('/examples/comparisons/frozen_vs_end_to_end')),
-      page('Planners', l('/examples/comparisons/planners')),
-      page('Flat vs hierarchical', l('/examples/comparisons/flat_vs_hierarchical')),
-      page('Deterministic vs stochastic', l('/examples/comparisons/deterministic_vs_stochastic')),
-      page('Robustness', l('/examples/comparisons/robustness')),
-      page('Representation vs planning', l('/examples/comparisons/representation_vs_planning'))
-    ]),
-    group('Action', [
-      page('LeWM', l('/examples/action/lewm')),
-      page('PLDM', l('/examples/action/pldm')),
-      page('LpWM', l('/examples/action/lpwm')),
-      page('Flow-JEPA', l('/examples/action/flowjepa')),
-      page('Variational JEPA', l('/examples/action/varjepa')),
-      page('HWM', l('/examples/action/hwm')),
-      page('H-JEPA', l('/examples/action/hjepa')),
-      page('AdaJEPA', l('/examples/action/adajepa')),
-      page('TD-JEPA', l('/examples/action/tdjepa')),
-      page('Causal-JEPA', l('/examples/action/causaljepa')),
-      page('CF-JEPA', l('/examples/action/cfjepa')),
-      page('VLA-JEPA', l('/examples/action/vlajepa')),
-      page('LeWAM', l('/examples/action/lewam')),
-      page('DINO-WM', l('/examples/action/dinowm')),
-      page('RoboJEPA', l('/examples/action/robojepa')),
-      page('TD-MPC2', l('/examples/action/tdmpc2')),
-      page('DreamerV3', l('/examples/action/dreamerv3')),
-      page('DreamZero', l('/examples/action/dreamzero'))
-    ]),
-    group('Vision', [
-      page('I-JEPA', l('/examples/vision/ijepa')),
-      page('LeJEPA', l('/examples/vision/lejepa')),
-      page('V-JEPA', l('/examples/vision/vjepa')),
-      page('V-JEPA 2.1', l('/examples/vision/vjepa21')),
-      page('LeVJEPA', l('/examples/vision/levjepa')),
-      page('DINOv2 vs LeVJEPA', l('/examples/vision/dinov2'))
-    ]),
-    group('Vision-language', [page('VL-JEPA', l('/examples/vqa/vljepa'))]),
-    group('Planning', [page('GRASP', l('/examples/planning/grasp'))]),
-    group('Safety', [page('Latent safety filter', l('/examples/safety/latent_safety_filter'))]),
-    group('Environments', [page('Custom model', l('/examples/envs/custom_model_three_envs'))])
   ]
 
   const modules = ['nn', 'masks', 'losses', 'models', 'planning', 'safety', 'envs', 'datasets', 'evaluation', 'metrics', 'utils', 'plots', 'hub']
@@ -187,10 +108,10 @@ function site(key: string) {
     {
       text: t('Environments'),
       link: l('/environments/'),
-      activeMatch: `^${prefix}/(environments/|examples/envs/(?!custom_model))`
+      activeMatch: `^${prefix}/environments/`
     },
     { text: t('Datasets'), link: l('/datasets/'), activeMatch: `^${prefix}/datasets/` },
-    { text: t('Notebooks'), link: l('/examples/intro'), activeMatch: `^${prefix}/examples/(?!envs/(?!custom_model))` },
+    { text: t('Notes'), link: l('/notes/'), activeMatch: `^${prefix}/notes/` },
     { text: 'API', link: l('/api/'), activeMatch: `^${prefix}/api/` },
     {
       text: t('Project'),
@@ -207,7 +128,6 @@ function site(key: string) {
     group('Models', models),
     group('Environments', environments),
     group('Datasets', datasets),
-    group('Notebooks', notebooks),
     group('API', api),
     group('Project', [page('Contributing', l('/contributing')), page('Changelog', l('/changelog'))], false)
   ]

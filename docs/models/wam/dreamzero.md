@@ -1,7 +1,7 @@
 # DreamZero
 
 > Ye et al., *World Action Models are Zero-shot Policies*, ICLR 2026.
-> [Paper](https://arxiv.org/abs/2602.15922) · [Notebook](../../examples/action/dreamzero.ipynb)
+> [Paper](https://arxiv.org/abs/2602.15922) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/dreamzero.ipynb)
 
 DreamZero turns an image-to-video diffusion model into a policy. One causal diffusion transformer denoises the next **chunk** of video latents and the **action chunk** that produces them, with a single flow-matching loss. Chunk `k` holds `K` latent frames `z^k`, the `H` actions `a^k` executed over them and the proprioceptive state `q_k` at its start. Video and actions are interpolated from Gaussian noise with a shared time `t_k`, and the network regresses the joint velocity:
 

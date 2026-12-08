@@ -1,6 +1,6 @@
 # LpWM
 
-> Kuang et al., *LpWM: A Case for Sparse Representations in World Models*, 2026. [Paper](https://arxiv.org/abs/2608.22764) · [Code](https://github.com/YilunKuang/lpworldmodel) · [Notebook](../../examples/action/lpwm.ipynb)
+> Kuang et al., *LpWM: A Case for Sparse Representations in World Models*, 2026. [Paper](https://arxiv.org/abs/2608.22764) · [Code](https://github.com/YilunKuang/lpworldmodel) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/lpwm.ipynb)
 
 LpWM is a LeWM-style world model whose latents are non-negative and sparse. Each frame is encoded to one embedding (the encoder's CLS token), projected and passed through a RepReLU link $h$ (ReLU forward, GELU gradient backward), so most units are exactly zero. A causal transformer, conditioned on action embeddings through adaLN-zero, predicts the next code from the last `history` frames, through the same link. In place of SIGReg, RDMReg matches the codes of each timestep to a rectified Laplace with a sliced 2-Wasserstein distance, which prevents collapse and sets the share of active units:
 

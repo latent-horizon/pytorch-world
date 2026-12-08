@@ -1,6 +1,6 @@
 # DINO-WM
 
-> Zhou et al., *DINO-WM: World Models on Pre-trained Visual Features enable Zero-shot Planning*, ICML 2025. [Paper](https://arxiv.org/abs/2411.04983) · [Code](https://github.com/gaoyuezhou/dino_wm) · [Notebook](../../examples/action/dinowm.ipynb)
+> Zhou et al., *DINO-WM: World Models on Pre-trained Visual Features enable Zero-shot Planning*, ICML 2025. [Paper](https://arxiv.org/abs/2411.04983) · [Code](https://github.com/gaoyuezhou/dino_wm) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/dinowm.ipynb)
 
 DINO-WM learns dynamics over the patch features of a frozen pre-trained encoder (DINOv2). Proprioception and action embeddings are tiled over every patch and concatenated on the feature dim. A ViT predictor with frame-level causal attention predicts the next frame's visual and proprioceptive features, trained with MSE against detached targets.
 

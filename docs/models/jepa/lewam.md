@@ -1,7 +1,7 @@
 # LeWAM
 
 > Fu et al., *LeWAM: End-to-End World and Action Modeling with JEPAs*, 2026.
-> [Paper](https://arxiv.org/abs/2610.12818) · [Reference code](https://github.com/MinghaoFu/lewam) · [Action notebook](../../examples/action/lewam.ipynb)
+> [Paper](https://arxiv.org/abs/2610.12818) · [Reference code](https://github.com/MinghaoFu/lewam) · [Action notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/lewam.ipynb)
 
 LeWAM jointly learns a latent world model and a policy that generates action chunks through flow matching. A mixture of transformers uses separate state/action projections and feed-forward networks, with shared attention. Future-state queries attend to observation history and causally available clean actions. Noisy-action queries attend to history, a goal when configured, and their own causal prefix. History never attends to either prediction branch. This prevents the policy from reading its clean training targets, including indirectly through history.
 

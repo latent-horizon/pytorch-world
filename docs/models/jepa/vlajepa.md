@@ -1,6 +1,6 @@
 # VLA-JEPA
 
-> Sun et al., *VLA-JEPA: Enhancing Vision-Language-Action Model with Latent World Model*, 2026. [Paper](https://arxiv.org/abs/2602.10098) · [Code](https://github.com/ginwind/VLA-JEPA) · [Notebook](../../examples/action/vlajepa.ipynb)
+> Sun et al., *VLA-JEPA: Enhancing Vision-Language-Action Model with Latent World Model*, 2026. [Paper](https://arxiv.org/abs/2602.10098) · [Code](https://github.com/ginwind/VLA-JEPA) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/vlajepa.ipynb)
 
 VLA-JEPA trains a vision-language-action policy together with a JEPA world model, which lets it learn dynamics from video without labels.
 
@@ -63,7 +63,7 @@ Some deviations are needed for a self-contained, small model:
 
 ## Notebook result
 
-The [notebook](../../examples/action/vlajepa.ipynb) runs on Two-Rooms with eight templated instructions, such as "go to the top left of the right room". The training data is random play, and each clip's instruction is a hindsight label: the region the agent reached 7 to 40 steps later. Each model has 12.2M trainable parameters and trains for 3,000 steps of 128 clips. The full run takes 25 minutes on one GB10. Over 256 episodes of 60 steps, an episode succeeds if the agent enters the named region:
+The [notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/vlajepa.ipynb) runs on Two-Rooms with eight templated instructions, such as "go to the top left of the right room". The training data is random play, and each clip's instruction is a hindsight label: the region the agent reached 7 to 40 steps later. Each model has 12.2M trainable parameters and trains for 3,000 steps of 128 clips. The full run takes 25 minutes on one GB10. Over 256 episodes of 60 steps, an episode succeeds if the agent enters the named region:
 
 | Policy | Same room (112) | Other room (144) | All (256) |
 |---|---|---|---|

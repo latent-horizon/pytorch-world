@@ -1,6 +1,6 @@
 # RoboJEPA
 
-> Zholus et al., *RoboJEPA: Scaling Robotic Latent World Models*, 2026. [Paper](https://arxiv.org/abs/2610.10515) · [Code](https://github.com/facebookresearch/robo_jepa) · [Notebook](../../examples/action/robojepa.ipynb)
+> Zholus et al., *RoboJEPA: Scaling Robotic Latent World Models*, 2026. [Paper](https://arxiv.org/abs/2610.10515) · [Code](https://github.com/facebookresearch/robo_jepa) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/robojepa.ipynb)
 
 RoboJEPA trains one action-conditioned predictor in the latent space of a frozen V-JEPA 2.1 encoder, on data from many robot embodiments with several cameras each.
 

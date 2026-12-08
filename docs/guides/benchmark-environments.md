@@ -94,7 +94,7 @@ Observations follow OGBench: state vectors `(B, D)`, or `visual-` images `(B, 3,
 
 `state` is the observation: OGBench defines goals and success inside the simulator, so states are neither restorable nor scored from tensors, and `reset(state)` is not supported. OGBench draws some randomness from NumPy's global generator; each lane keeps its own stream, so `reset(seed=...)` is reproducible and leaves the caller's generator untouched. The one exception is upstream: manipulation goals settle under two random actions from an unseeded action space, so the arm pose in the goal varies between resets while the object targets that define success do not.
 
-One task per OGBench family and observation type is registered as `OGBench/<name>` (`list_envs(backend="ogbench")`, listed on the [Environments](../environments/index.md#ogbench) page), so `make("OGBench/cube-single-play-v0")` works like any registered task. OGBench names are not Python identifiers, so these tasks have no named classes; `OGBench(name)` builds them and any other OGBench task, which carries its own `OGBench/<name>` spec, so runs are saved and summarized the same way. Discrete-action powderworld tasks are not supported. Train offline from the OGBench datasets with [`load_ogbench`](../datasets/trajectories.md#ogbench-datasets); the [OGBench notebook](../examples/envs/ogbench.ipynb) trains a RoboJEPA baseline.
+One task per OGBench family and observation type is registered as `OGBench/<name>` (`list_envs(backend="ogbench")`, listed on the [Environments](../environments/index.md#ogbench) page), so `make("OGBench/cube-single-play-v0")` works like any registered task. OGBench names are not Python identifiers, so these tasks have no named classes; `OGBench(name)` builds them and any other OGBench task, which carries its own `OGBench/<name>` spec, so runs are saved and summarized the same way. Discrete-action powderworld tasks are not supported. Train offline from the OGBench datasets with [`load_ogbench`](../datasets/trajectories.md#ogbench-datasets); the [OGBench notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/ogbench.ipynb) trains a RoboJEPA baseline.
 
 ## OCBench
 
@@ -114,7 +114,7 @@ With `sim_backend="auto"` (the default), names without `-cpu-` run all lanes in 
 
 Observations are OCBench's state vectors `(B, D)`, or with `observation="rgb"` (automatic for `visual-` names) RGB frames `(B, 3, size, size)` in `[0, 1]` from `camera` (`"front"` by default; also `"front_pixels"`, `"side"`, `"ur5e/wrist"`). `state` is always the state vector and is not a restorable simulator checkpoint (`reset(state)` and `render(state)` are not supported). Actions are the 7 continuous arm and gripper joint deltas in `[-1, 1]`, and finished lanes are absorbing.
 
-Task rewards are sparse (`1` on success, `0` otherwise), except `bowling-task1-v0`, which pays `0.1` per newly knocked pin and has no binary success condition (`transition.success` is `None`). Episodes end on success (unless `terminate_on_success=False`), task failure, leaving the workspace, or at OCBench's registered step limit. `render_frame()` and `render_goal_frame()` render `camera` at `render_size`, restoring the exact reset scene without stepping physics. Train offline from OCBench datasets with [`load_ocbench`](../datasets/trajectories.md#ocbench-datasets); the [OCBench notebook](../examples/envs/ocbench.ipynb) trains an offline TD-MPC2 baseline on `block-lite-single-task1-v0`.
+Task rewards are sparse (`1` on success, `0` otherwise), except `bowling-task1-v0`, which pays `0.1` per newly knocked pin and has no binary success condition (`transition.success` is `None`). Episodes end on success (unless `terminate_on_success=False`), task failure, leaving the workspace, or at OCBench's registered step limit. `render_frame()` and `render_goal_frame()` render `camera` at `render_size`, restoring the exact reset scene without stepping physics. Train offline from OCBench datasets with [`load_ocbench`](../datasets/trajectories.md#ocbench-datasets); the [OCBench notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/ocbench.ipynb) trains an offline TD-MPC2 baseline on `block-lite-single-task1-v0`.
 
 ## External suites
 
@@ -149,7 +149,7 @@ Actions are each suite's continuous controls, rescaled from `[-1, 1]` to its bou
 
 Ending episodes at success suits goal-reaching evaluation, but it sits awkwardly with return maximization. Meta-World, ManiSkill and MyoSuite pay dense rewards that are highest near the goal, so ending the episode there cuts off the reward stream that a return-maximizing agent is after. To train such agents, pass `terminate_on_success=False`, as TD-MPC2's own evaluations do: episodes run to the time limit, and `transition.success` still reports success at every step.
 
-Each suite has a notebook that trains [TD-MPC2](../models/tdmpc/tdmpc2.md) online and plans with MPPI: [DMControl](../examples/envs/dmcontrol.ipynb), [Meta-World](../examples/envs/metaworld.ipynb), [ManiSkill](../examples/envs/maniskill.ipynb) and [MyoSuite](../examples/envs/myosuite.ipynb).
+Each suite has a notebook that trains [TD-MPC2](../models/tdmpc/tdmpc2.md) online and plans with MPPI: [DMControl](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/dmcontrol.ipynb), [Meta-World](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/metaworld.ipynb), [ManiSkill](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/maniskill.ipynb) and [MyoSuite](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/myosuite.ipynb).
 
 Each suite has a detail to know about:
 
@@ -192,7 +192,7 @@ Copy `deploy.py` and `deploy.yml` from XPolicyLab's `policy/DP/` (a generic chun
 | batching | `update_obs_batch` and `get_action_batch` serve every running RoboDojo environment in one policy call |
 | `reset()` | clears the observations and calls `policy.reset()` when it exists |
 
-Train on RoboDojo's demonstrations with [`load_robodojo`](../datasets/trajectories.md#robodojo-episodes), as the [RoboDojo notebook](../examples/envs/robodojo.ipynb) does; it resizes frames with the same function, so the policy sees the same pixels in training and evaluation. RoboDojo's target robots are dual-arm (two ARX X5 arms by default); pass another dual-arm robot's `arm_dim` and `ee_dim` as `robot`.
+Train on RoboDojo's demonstrations with [`load_robodojo`](../datasets/trajectories.md#robodojo-episodes), as the [RoboDojo notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/robodojo.ipynb) does; it resizes frames with the same function, so the policy sees the same pixels in training and evaluation. RoboDojo's target robots are dual-arm (two ARX X5 arms by default); pass another dual-arm robot's `arm_dim` and `ee_dim` as `robot`.
 
 ## RoboCasa
 
@@ -218,7 +218,7 @@ with RoboCasa("OpenDrawer", split="target", batch_size=4) as world:
 | `split` | `"target"`: the 10 target kitchens and held-out objects; `"pretrain"`: the 2,500 pretraining scenes |
 | `state` | the robot's proprioception, whatever the observation; not a simulator checkpoint |
 
-`reset(scenes=[load_robocasa_scene(root, episode)])` starts each lane from a recorded demonstration instead: its kitchen, objects and initial simulator state, restored as RoboCasa's playback script does. The demonstration's frames are then reachable goals, so a planner can be scored on held-out demonstrations by RoboCasa's own success check, as the [RoboCasa notebook](../examples/envs/robocasa.ipynb) does. Replaying a demonstration's actions from its scene reaches success, which checks the restore and the action order end to end.
+`reset(scenes=[load_robocasa_scene(root, episode)])` starts each lane from a recorded demonstration instead: its kitchen, objects and initial simulator state, restored as RoboCasa's playback script does. The demonstration's frames are then reachable goals, so a planner can be scored on held-out demonstrations by RoboCasa's own success check, as the [RoboCasa notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/robocasa.ipynb) does. Replaying a demonstration's actions from its scene reaches success, which checks the restore and the action order end to end.
 
 Tasks are given in language, `instruction`, so there is no `goal`: `run_experiment` fits a reward head and `render_goal_frame()` shows the kitchen at reset, labeled with the instruction. Seeded resets are reproducible: the kitchen, objects and robot noise come from RoboCasa's seeded generator, and each lane keeps its own stream of NumPy's global generator, which RoboCasa draws counter colors from. Every reset rebuilds the kitchen, which takes seconds per lane. On macOS, robosuite renders through GLFW contexts, and with several RoboCasa environments in one process all but the last return corrupted images, so `RoboCasa` refuses `batch_size > 1` with pixel observations there; use Linux with `MUJOCO_GL=egl` for batches. Train on its demonstrations with [`load_robocasa`](../datasets/trajectories.md#robocasa-demonstrations).
 
@@ -246,7 +246,7 @@ Presentation frames are stored as `uint8`, independently of floating-point model
 
 ## Swap the model and planner
 
-`examples/envs/` contains one concise notebook per task, in one folder per category (`puzzles/`, `control/`, `navigation/`, `manipulation/`); the [Environments](../environments/index.md) page links each one. Each executed notebook links its measured run artifacts and episode visuals. All use the same library runner and plots. The [custom model notebook](../examples/envs/custom_model_three_envs.ipynb) defines a small residual world model and compares it with the imported LeWM baseline on Maze, KeyDoor, and Sokoban, with GT references, episode GIFs, and a campaign summary CSV.
+`examples/envs/` contains one concise notebook per task, in one folder per category (`puzzles/`, `control/`, `navigation/`, `manipulation/`); the [Environments](../environments/index.md) page links each one. Each executed notebook links its measured run artifacts and episode visuals. All use the same library runner and plots. The [custom model notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/custom_model_three_envs.ipynb) defines a small residual world model and compares it with the imported LeWM baseline on Maze, KeyDoor, and Sokoban, with GT references, episode GIFs, and a campaign summary CSV.
 
 ```python
 from torch_world.benchmarks import observation_encoder, run_experiment, show_results

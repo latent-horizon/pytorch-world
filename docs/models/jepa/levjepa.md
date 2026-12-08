@@ -1,6 +1,6 @@
 # LeVJEPA
 
-> Kuhn et al., *LeVJEPA: Efficient & Scalable Video Pretraining without the Heuristics*, 2026. [Paper](https://arxiv.org/abs/2608.27395) · [Code](https://github.com/galilai-group/levjepa) · [Project page](https://levjepa.github.io/) · [Notebook](../../examples/vision/levjepa.ipynb)
+> Kuhn et al., *LeVJEPA: Efficient & Scalable Video Pretraining without the Heuristics*, 2026. [Paper](https://arxiv.org/abs/2608.27395) · [Code](https://github.com/galilai-group/levjepa) · [Project page](https://levjepa.github.io/) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/vision/levjepa.ipynb)
 
 LeVJEPA trains a video encoder with the [LeJEPA](lejepa.md) objective. It has no EMA target encoder, no stop-gradient and no predictor network. Each clip gives one **global view** at full resolution and `V` **local views**, spatial crops over the same frames. A shared encoder reads every view out at its `[cls]` token, a projector maps it to `z_v`, and every view predicts the global view while **SIGReg** keeps the projections an isotropic Gaussian:
 

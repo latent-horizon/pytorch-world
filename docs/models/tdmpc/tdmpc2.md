@@ -1,6 +1,6 @@
 # TD-MPC2
 
-> Hansen et al., *TD-MPC2: Scalable, Robust World Models for Continuous Control*, ICLR 2024. [Paper](https://arxiv.org/abs/2310.16828) · [Code](https://github.com/nicklashansen/tdmpc2) · [Site](https://www.tdmpc2.com) · [Notebook](../../examples/action/tdmpc2.ipynb)
+> Hansen et al., *TD-MPC2: Scalable, Robust World Models for Continuous Control*, ICLR 2024. [Paper](https://arxiv.org/abs/2310.16828) · [Code](https://github.com/nicklashansen/tdmpc2) · [Site](https://www.tdmpc2.com) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/tdmpc2.ipynb)
 
 TD-MPC2 learns five components jointly, all MLPs with LayerNorm and Mish:
 

@@ -1,6 +1,6 @@
 # V-JEPA 2.1
 
-> Mur-Labadia et al., *V-JEPA 2.1: Unlocking Dense Features in Video Self-Supervised Learning*, 2026. [Paper](https://arxiv.org/abs/2603.14482) · [Code](https://github.com/facebookresearch/vjepa2) · [Notebook](../../examples/vision/vjepa21.ipynb)
+> Mur-Labadia et al., *V-JEPA 2.1: Unlocking Dense Features in Video Self-Supervised Learning*, 2026. [Paper](https://arxiv.org/abs/2603.14482) · [Code](https://github.com/facebookresearch/vjepa2) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/vision/vjepa21.ipynb)
 
 V-JEPA 2.1 keeps the [V-JEPA 2](vjepa.md) recipe (EMA target, tube masks, 3D RoPE, L1 loss) and makes the patch tokens useful on their own, for segmentation, depth and tracking. Three things change:
 

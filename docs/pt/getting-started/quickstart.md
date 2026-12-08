@@ -84,5 +84,5 @@ success = ((paths[:, -1] - goals).norm(dim=-1) < 0.1).float().mean()
 
 - [Conceitos](concepts.md): as duas classes base e as convenções de shape.
 - [Modelos](../models/index.md): cada modelo, o que ele prevê e como chamá-lo.
-- [Notebook do LeWM](../examples/action/lewm.ipynb): esta página com figuras, probes e resultados.
+- [Notebook do LeWM](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/lewm.ipynb): esta página com figuras, probes e resultados.
 - [Guias](../guides/index.md): traga seu próprio modelo, environment, dataset ou planner.

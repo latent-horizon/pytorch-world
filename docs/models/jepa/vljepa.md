@@ -1,6 +1,6 @@
 # VL-JEPA
 
-> Chen et al., *VL-JEPA: Joint Embedding Predictive Architecture for Vision-language*, ICLR 2026. [Paper](https://arxiv.org/abs/2512.10942) · Code not released · [Notebook](../../examples/vqa/vljepa.ipynb)
+> Chen et al., *VL-JEPA: Joint Embedding Predictive Architecture for Vision-language*, ICLR 2026. [Paper](https://arxiv.org/abs/2512.10942) · Code not released · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/vqa/vljepa.ipynb)
 
 VL-JEPA predicts the *embedding* of a target text from visual tokens and an optional text query, so it never generates tokens during training.
 
@@ -42,7 +42,7 @@ answer = model.retrieve(images, bank, *tokenizer(questions))   # (B,) indices in
 | `predictor`, `query_embed` | the last 8 layers and the token embedding of Llama-3.2-1B |
 | `y_encoder` | EmbeddingGemma-300M |
 
-The [notebook](../../examples/vqa/vljepa.ipynb) trains it on medical VQA over MedMNIST with a frozen DINOv2 X-encoder; see [`MedicalVQA`](../../datasets/medical-vqa.md).
+The [notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/vqa/vljepa.ipynb) trains it on medical VQA over MedMNIST with a frozen DINOv2 X-encoder; see [`MedicalVQA`](../../datasets/medical-vqa.md).
 
 ## Reference
 

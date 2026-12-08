@@ -49,7 +49,7 @@ See the [benchmark environment guide](guides/benchmark-environments.md) for the 
 
 ## Documentation
 
-The site is built with [VitePress](https://vitepress.dev/) from `docs/`. API pages are generated from docstrings and the notebooks are rendered with their saved outputs, so run a notebook before committing it. `docs/.vitepress/prepare.py` does both before every build; it needs Node.js 20 or newer and `uv`.
+The site is built with [VitePress](https://vitepress.dev/) from `docs/`. API pages are generated from docstrings by `docs/.vitepress/prepare.py` before every build; notebooks are not part of the site, but run a notebook before committing it so its saved outputs are real. The build needs Node.js 20 or newer and `uv`.
 
 ```bash
 npm install

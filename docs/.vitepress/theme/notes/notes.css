@@ -1,0 +1,453 @@
+:root {
+  --tw-series-1: #257de0;
+  --tw-series-2: #f47230;
+  --tw-series-3: #00b894;
+  --tw-series-4: #f2a600;
+}
+
+.dark {
+  --tw-series-1: #338ced;
+  --tw-series-2: #e76624;
+  --tw-series-3: #00a888;
+  --tw-series-4: #d28e05;
+}
+
+.tw-post {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.tw-post__meta {
+  font-family: var(--tw-font-label);
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+  letter-spacing: 0.02em;
+}
+
+.tw-chart {
+  margin: 28px 0 36px;
+}
+
+.tw-chart__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.tw-chart__controls button {
+  font-family: var(--tw-font-label);
+  font-size: 12px;
+  padding: 4px 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 999px;
+  color: var(--vp-c-text-2);
+  transition: all 0.15s ease;
+}
+
+.tw-chart__controls button:hover {
+  color: var(--vp-c-text-1);
+}
+
+.tw-chart__controls button.active {
+  background: var(--vp-c-text-1);
+  border-color: var(--vp-c-text-1);
+  color: var(--vp-c-bg);
+}
+
+.tw-chart__panel {
+  margin-bottom: 18px;
+}
+
+.tw-chart__title {
+  font-family: var(--tw-font-label);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--vp-c-text-2);
+  margin-bottom: 6px;
+}
+
+.tw-chart__row {
+  display: grid;
+  grid-template-columns: 96px 1fr 104px;
+  align-items: center;
+  gap: 12px;
+  height: 26px;
+}
+
+.tw-chart__name {
+  font-size: 13px;
+  color: var(--vp-c-text-1);
+}
+
+.tw-chart__value {
+  font-family: var(--tw-font-label);
+  font-size: 12px;
+  color: var(--vp-c-text-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-chart__track {
+  position: relative;
+  height: 100%;
+}
+
+.tw-chart__bar {
+  position: absolute;
+  top: 7px;
+  left: 0;
+  height: 12px;
+  border-radius: 0 4px 4px 0;
+  background: var(--vp-c-gray-2);
+  transition: width 0.3s ease;
+}
+
+.tw-chart__bar.strong,
+.tw-chart__dot.strong,
+.tw-chart__mean.strong {
+  background: var(--tw-cobalt);
+}
+
+.tw-chart__ci {
+  position: absolute;
+  top: 12px;
+  height: 2px;
+  background: var(--vp-c-text-2);
+  opacity: 0.6;
+  transition: all 0.3s ease;
+}
+
+.tw-chart__floor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--vp-c-text-3);
+  transition: left 0.3s ease;
+}
+
+.tw-chart__rule {
+  position: absolute;
+  top: 13px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--vp-c-divider);
+}
+
+.tw-chart__dot {
+  position: absolute;
+  top: 9px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--vp-c-text-3);
+  box-shadow: 0 0 0 2px var(--vp-c-bg);
+  opacity: 0.85;
+  transition: left 0.3s ease;
+}
+
+.tw-chart__mean {
+  position: absolute;
+  top: 5px;
+  width: 2px;
+  height: 16px;
+  margin-left: -1px;
+  background: var(--vp-c-text-1);
+  transition: left 0.3s ease;
+}
+
+.tw-chart__tip {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 2;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--vp-c-text-1);
+  color: var(--vp-c-bg);
+  font-family: var(--tw-font-label);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tw-chart__image {
+  width: 100%;
+  border-radius: 8px;
+}
+
+.tw-chart figcaption {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+}
+
+@media (max-width: 640px) {
+  .tw-chart__row {
+    grid-template-columns: 76px 1fr 80px;
+    gap: 8px;
+  }
+}
+
+.tw-maps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+.tw-maps__panel {
+  min-width: 0;
+}
+
+.tw-maps__label {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.tw-maps__canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: #fbfaf7;
+  cursor: crosshair;
+}
+
+.tw-maps__panel.best .tw-maps__canvas {
+  border-color: var(--tw-cobalt);
+  box-shadow: 0 0 0 1px var(--tw-cobalt);
+}
+
+.tw-maps__note {
+  margin-top: 2px;
+  line-height: 1.4;
+  font-family: var(--tw-font-label);
+  font-size: 10.5px;
+  color: var(--vp-c-text-2);
+  white-space: nowrap;
+}
+
+.tw-maps__legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-family: var(--tw-font-label);
+  font-size: 11px;
+  color: var(--vp-c-text-2);
+}
+
+.tw-maps__ramp {
+  width: 120px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #000004, #420a68, #932667, #dd513a, #fca50a, #f6d746);
+}
+
+.tw-posts--cards {
+  display: grid;
+  gap: 20px;
+  margin-top: 32px;
+}
+
+.vp-doc a.tw-card {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: var(--tw-radius);
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.vp-doc a.tw-card:hover {
+  border-color: var(--tw-cornflower);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(15, 36, 67, 0.08);
+}
+
+.tw-card__image {
+  min-height: 200px;
+  background: #fbfaf7 left center / cover no-repeat;
+  border-right: 1px solid var(--vp-c-divider);
+}
+
+.tw-card__body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 20px 24px;
+}
+
+.vp-doc .tw-card__title {
+  margin: 6px 0 8px;
+  padding: 0;
+  border: none;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc .tw-card__summary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+}
+
+.tw-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.tw-card__tags span {
+  font-family: var(--tw-font-label);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+}
+
+@media (max-width: 640px) {
+  .tw-maps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .vp-doc a.tw-card {
+    grid-template-columns: 1fr;
+  }
+
+  .tw-card__image {
+    border-right: none;
+    border-bottom: 1px solid var(--vp-c-divider);
+  }
+}
+
+.tw-chart__spacer {
+  flex: 1;
+}
+
+.tw-lines {
+  position: relative;
+}
+
+.tw-lines svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+
+.tw-lines__grid line {
+  stroke: var(--vp-c-divider);
+  stroke-width: 1;
+}
+
+.tw-lines__grid text,
+.tw-lines__label {
+  font-family: var(--tw-font-label);
+  font-size: 11px;
+  fill: var(--vp-c-text-2);
+}
+
+.tw-lines__label {
+  fill: var(--vp-c-text-1);
+}
+
+.tw-lines__raw {
+  fill: none;
+  stroke-width: 1;
+  opacity: 0.18;
+}
+
+.tw-lines__line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.tw-lines__cross {
+  stroke: var(--vp-c-text-3);
+  stroke-dasharray: 3 3;
+}
+
+.tw-lines__dot {
+  stroke: var(--vp-c-bg);
+  stroke-width: 2;
+}
+
+.tw-lines__tip {
+  position: absolute;
+  top: 8px;
+  transform: translateX(12px);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--vp-c-text-1);
+  color: var(--vp-c-bg);
+  font-family: var(--tw-font-label);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tw-lines__tip-step {
+  opacity: 0.7;
+}
+
+.tw-minicards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  margin: 20px 0 8px;
+}
+
+.vp-doc a.tw-minicard {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.vp-doc a.tw-minicard:hover {
+  border-color: var(--tw-cornflower);
+  transform: translateY(-2px);
+}
+
+.tw-minicard__image {
+  aspect-ratio: 16 / 7;
+  background: #fbfaf7 left center / cover no-repeat;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.tw-minicard__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 12px;
+}
+
+.tw-minicard .tw-post__meta {
+  font-size: 11px;
+}
+
+.tw-minicard__title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--vp-c-text-1);
+}

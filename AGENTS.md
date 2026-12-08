@@ -35,8 +35,9 @@ uv run pytest -q tests/test_planning.py                  # one file while iterat
 | `torch_world/hub.py` | `save_pretrained`, `from_pretrained`, `push_to_hub` |
 | `torch_world/benchmarks/` | `run_experiment` and paper reproduction pipelines |
 | `tests/` | pytest; `tests/models/` and `tests/nn/` mirror the package |
-| `examples/` | notebooks, rendered into the docs with their saved outputs; `examples/cloud/` holds GPU training scripts |
-| `docs/` | VitePress site; `docs/api/*.md` are generated from docstrings; `docs/<locale>/` are translations |
+| `examples/` | notebooks with their saved outputs, linked from the docs on GitHub; `examples/cloud/` holds GPU training scripts |
+| `experiments/` | one folder per experiment: `run.py`, `aggregate.py`, CSV tables, figures and a short README; written up in `docs/notes/` |
+| `docs/` | VitePress site; `docs/api/*.md` are generated from docstrings; `docs/notes/` holds experiment write-ups; `docs/<locale>/` are translations |
 
 ## Contracts
 

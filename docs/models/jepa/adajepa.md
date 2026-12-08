@@ -1,6 +1,6 @@
 # AdaJEPA
 
-> Wang, Bounou, LeCun and Ren, *AdaJEPA: An Adaptive Latent World Model*, 2026. [Paper](https://arxiv.org/abs/2606.32026) · [Code](https://github.com/agentic-learning-ai-lab/adajepa) · [Notebook](../../examples/action/adajepa.ipynb)
+> Wang, Bounou, LeCun and Ren, *AdaJEPA: An Adaptive Latent World Model*, 2026. [Paper](https://arxiv.org/abs/2606.32026) · [Code](https://github.com/agentic-learning-ai-lab/adajepa) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/adajepa.ipynb)
 
 Latent world models are usually frozen once trained. When the test environment shifts, through a new look, new dynamics or a new layout, the predictions go wrong and so do the plans. AdaJEPA keeps training the world model inside the planning loop. It plans, runs the first action, adds the transition it observed, $(o_t, a_t, o_{t+1})$, to a small buffer of recent transitions, and takes one gradient step on the same latent prediction loss before planning again. The target is the encoded next observation under a stop-gradient, so no labels, rewards or demonstrations are needed. Only a few layers change: the last predictor block with its final norm, and the encoder's head. Each episode starts again from the trained weights.
 

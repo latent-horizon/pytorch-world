@@ -1,12 +1,10 @@
 """Generate the pages VitePress cannot build from source alone.
 
-1. Every notebook under ``examples/`` becomes ``docs/examples/<path>.md`` with its saved outputs; images and videos
-   are written next to it as files.
-3. Every English page without a translation, notebooks and API pages included, in ``docs/<locale>/`` gets an English copy, with a note, in
-   ``docs/_fallback/<locale>/``; config.mts rewrites it to ``/<locale>/<path>``.
+1. Every English page without a translation, API pages included, in ``docs/<locale>/`` gets an English copy, with a
+   note, in ``docs/_fallback/<locale>/``; config.mts rewrites it to ``/<locale>/<path>``.
 2. Every ``::: torch_world.<path>`` directive in ``docs/api/*.md`` is rendered from the docstrings with griffe into
    ``docs/.vitepress/api.json``, which the markdown plugin in ``markdown.ts`` splices into the page.
-4. ``docs/public/llms.txt`` indexes the English guides, model and API pages for coding agents, and
+3. ``docs/public/llms.txt`` indexes the English guides, model and API pages for coding agents, and
    ``docs/public/llms-full.txt`` holds their text, API reference included, in one file.
 
 Run with ``npm run docs:prepare``; ``docs:dev`` and ``docs:build`` run it first.
@@ -14,7 +12,6 @@ Run with ``npm run docs:prepare``; ``docs:dev`` and ``docs:build`` run it first.
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import re
@@ -26,8 +23,6 @@ import griffe
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
-EXAMPLES = ROOT / "examples"
-NOTEBOOKS_OUT = DOCS / "examples"
 API_OUT = DOCS / ".vitepress" / "api.json"
 REPO = "https://github.com/latent-horizon/pytorch-world"
 SITE = "https://latent-horizon.github.io/pytorch-world/"
@@ -42,28 +37,12 @@ FALLBACK_NOTES = {
     "ja": ("このページはまだ翻訳されていません。", "英語版を読む"),
 }
 
-# Run artifacts and scratch folders that hold notebooks but are not part of the site.
-SKIP_DIRS = {"runs", "results", "checkpoints", "reports", "media", "records", ".ipynb_checkpoints"}
-MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".mp4", ".webm"}
-EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/svg+xml": "svg", "video/mp4": "mp4"}
-ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-DATA_URI = re.compile(r'src="data:([\w/+.-]+);base64,([^"]+)"')
 
 # Kept in sync with the regex in markdown.ts.
 DIRECTIVE = re.compile(r"^::: (torch_world[\w.]*)[ \t]*\n((?:[ \t]+\S.*\n)*)", re.MULTILINE)
 
 
-# ---------- notebooks ----------
-
-
-def _text(value: str | list[str]) -> str:
-    return value if isinstance(value, str) else "".join(value)
-
-
-def _stream(text: str) -> str:
-    # Keep what a terminal would show: the last carriage-return rewrite of each line, no colors.
-    lines = [line.rsplit("\r", 1)[-1] for line in ANSI.sub("", text).split("\n")]
-    return "\n".join(lines).strip("\n")
+# ---------- helpers ----------
 
 
 def _fence(text: str, lang: str = "text") -> str:
@@ -71,125 +50,11 @@ def _fence(text: str, lang: str = "text") -> str:
     return f"{ticks}{lang}\n{text}\n{ticks}"
 
 
-def _guard(markdown: str) -> str:
-    # Vue would read {{ }} as an interpolation.
-    return f"::: v-pre\n{markdown}\n:::" if "{{" in markdown else markdown
-
-
-class Notebook:
-    def __init__(self, source: Path):
-        self.source = source
-        self.rel = source.relative_to(EXAMPLES)
-        self.page = NOTEBOOKS_OUT / self.rel.with_suffix(".md")
-        self.files = self.page.parent / f"{source.stem}_files"
-        self.count = 0
-
-    def _write(self, data: bytes, ext: str) -> str:
-        self.files.mkdir(parents=True, exist_ok=True)
-        self.count += 1
-        name = f"output_{self.count}.{ext}"
-        (self.files / name).write_bytes(data)
-        return f"./{self.files.name}/{name}"
-
-    def _copy_local(self, markdown: str) -> str:
-        # Relative paths in markdown cells are written for the notebook's place in the repository. Images travel
-        # with the page, links into docs/ point at the page, and links to other repository files go to GitHub.
-        def relink(match: re.Match) -> str:
-            target, _, anchor = match.group(2).partition("#")
-            path = (self.source.parent / target).resolve()
-            if not target or not path.is_relative_to(ROOT):
-                return match.group(0)
-            if Path(target).suffix.lower() in MEDIA and path.is_file() and path.is_relative_to(EXAMPLES):
-                dest = self.page.parent / target
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(path, dest)
-                return match.group(0)
-            if path.is_relative_to(DOCS):
-                url = Path(os.path.relpath(path, self.page.parent)).as_posix()
-            elif path.is_relative_to(EXAMPLES) and path.suffix == ".ipynb":
-                return match.group(0)
-            else:
-                url = f"{REPO}/blob/main/{path.relative_to(ROOT).as_posix()}"
-            return match.group(1) + url + (f"#{anchor}" if anchor else "")
-
-        return re.sub(r"""(\]\(|src=["'])(?!https?:|data:|/|#|mailto:)([^)"'\s]+)""", relink, markdown)
-
-    def _attachments(self, cell: dict, markdown: str) -> str:
-        for name, bundle in cell.get("attachments", {}).items():
-            for mime, data in bundle.items():
-                if mime in EXTENSIONS:
-                    url = self._write(base64.b64decode(_text(data)), EXTENSIONS[mime])
-                    markdown = markdown.replace(f"attachment:{name}", url)
-                    break
-        return markdown
-
-    def _html(self, html: str) -> str:
-        html = DATA_URI.sub(
-            lambda m: f'src="{self._write(base64.b64decode(m.group(2)), EXTENSIONS.get(m.group(1), "bin"))}"', html
-        )
-        # One HTML block: markdown-it ends a block at the first blank line.
-        body = "\n".join(line for line in html.strip().splitlines() if line.strip())
-        pre = " v-pre" if "{{" in body else ""
-        return f'<div class="nb-output nb-html"{pre}>\n{body}\n</div>'
-
-    def _output(self, output: dict) -> str | None:
-        kind = output["output_type"]
-        if kind == "stream":
-            text = _stream(_text(output["text"]))
-            return _fence(text) if text else None
-        if kind == "error":
-            return _fence(_stream("\n".join(output["traceback"])))
-        data = output.get("data", {})
-        for mime in ("image/png", "image/jpeg", "image/gif"):
-            if mime in data:
-                return f"![]({self._write(base64.b64decode(_text(data[mime])), EXTENSIONS[mime])})"
-        if "image/svg+xml" in data:
-            return f"![]({self._write(_text(data['image/svg+xml']).encode(), 'svg')})"
-        if "text/html" in data:
-            return self._html(_text(data["text/html"]))
-        if "text/markdown" in data:
-            return _guard(_text(data["text/markdown"]).strip())
-        if "text/latex" in data:
-            return _text(data["text/latex"]).strip()
-        if "text/plain" in data:
-            return _fence(_stream(_text(data["text/plain"])))
-        return None
-
-    def render(self) -> None:
-        nb = json.loads(self.source.read_text())
-        lang = nb.get("metadata", {}).get("kernelspec", {}).get("language", "python")
-        blocks = [f"---\nnotebook: examples/{self.rel.as_posix()}\n---"]
-        for cell in nb["cells"]:
-            source = _text(cell["source"]).strip()
-            if cell["cell_type"] == "markdown":
-                if source:
-                    blocks.append(_guard(self._copy_local(self._attachments(cell, source))))
-            elif cell["cell_type"] == "code":
-                if source:
-                    blocks.append(_fence(source, lang))
-                outputs = [rendered for o in cell.get("outputs", []) if (rendered := self._output(o))]
-                if outputs:
-                    blocks.append('<div class="nb-output">\n\n' + "\n\n".join(outputs) + "\n\n</div>")
-        self.page.parent.mkdir(parents=True, exist_ok=True)
-        self.page.write_text("\n\n".join(blocks) + "\n")
-
-
-def notebooks() -> int:
-    if NOTEBOOKS_OUT.is_symlink():
-        NOTEBOOKS_OUT.unlink()
-    elif NOTEBOOKS_OUT.is_dir():
-        shutil.rmtree(NOTEBOOKS_OUT)
-    sources = [p for p in sorted(EXAMPLES.rglob("*.ipynb")) if not SKIP_DIRS & set(p.relative_to(EXAMPLES).parts)]
-    for source in sources:
-        Notebook(source).render()
-    return len(sources)
-
-
 # ---------- untranslated pages ----------
 
 
 def _english_pages() -> list[Path]:
-    """English pages, including the generated notebooks: everything but the home page and locale or asset folders."""
+    """English pages: everything but the home page and locale or asset folders."""
     skip = set(FALLBACK_NOTES) | {"_fallback", "public", "assets", ".vitepress"}
     pages = (p.relative_to(DOCS) for p in sorted(DOCS.rglob("*.md")))
     return [DOCS / p for p in pages if p.parts[0] not in skip and p.as_posix() != "index.md"]
@@ -203,7 +68,7 @@ def _relink(source: Path, dest: Path, markdown: str) -> str:
         resolved = (source.parent / target).resolve()
         if not target or not resolved.is_relative_to(DOCS):
             return match.group(0)
-        if resolved.suffix in (".md", ".ipynb") or resolved.is_dir():
+        if resolved.suffix == ".md" or resolved.is_dir():
             return match.group(0)  # the locale mirrors the English tree
         # Images and videos stay where they are, so each file is published once for every language.
         url = Path(os.path.relpath(resolved, dest.parent)).as_posix()
@@ -601,7 +466,6 @@ def llms() -> int:
 
 
 if __name__ == "__main__":
-    print(f"notebooks: {notebooks()} pages in {NOTEBOOKS_OUT.relative_to(ROOT)}")
     print(f"fallbacks: {fallbacks()} untranslated pages in {FALLBACK_OUT.relative_to(ROOT)}")
     print(f"api: {api()} objects in {API_OUT.relative_to(ROOT)}")
     print(f"llms: {llms()} pages in {PUBLIC.relative_to(ROOT)}/llms.txt and llms-full.txt")

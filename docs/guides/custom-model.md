@@ -1,6 +1,6 @@
 # Bring your own model
 
-A new model is a subclass of `WorldModel` (action-conditioned dynamics) or `JEPA` (representation learning), built from the shared modules. This page writes a world model in about 30 lines, then trains it, plans with it and benchmarks it with no further code. The [custom model notebook](../examples/custom_model.ipynb) runs it end to end.
+A new model is a subclass of `WorldModel` (action-conditioned dynamics) or `JEPA` (representation learning), built from the shared modules. This page writes a world model in about 30 lines, then trains it, plans with it and benchmarks it with no further code. The [custom model notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/custom_model.ipynb) runs it end to end.
 
 ## The contract
 
@@ -77,7 +77,7 @@ with Maze(size=32) as world:
 show_results(result)
 ```
 
-For other shapes, start from `benchmarks.observation_encoder(shape)`: a small CNN for images, an MLP for vectors. The [custom model notebook](../examples/envs/custom_model_three_envs.ipynb) compares such a model with LeWM on three tasks.
+For other shapes, start from `benchmarks.observation_encoder(shape)`: a small CNN for images, an MLP for vectors. The [custom model notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/custom_model_three_envs.ipynb) compares such a model with LeWM on three tasks.
 
 ## Parts to reach for
 

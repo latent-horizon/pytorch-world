@@ -84,5 +84,5 @@ success = ((paths[:, -1] - goals).norm(dim=-1) < 0.1).float().mean()
 
 - [コンセプト](concepts.md)：2 つの基底クラスとテンソル形状の規約。
 - [モデル](../models/index.md)：各モデルが何を予測し、どう呼び出すか。
-- [LeWM ノートブック](../examples/action/lewm.ipynb)：このページの内容を図、プローブ、結果付きで。
+- [LeWM ノートブック](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/lewm.ipynb)：このページの内容を図、プローブ、結果付きで。
 - [ガイド](../guides/index.md)：独自のモデル、環境、データセット、プランナーを持ち込む。

@@ -3,22 +3,26 @@
     python aggregate.py [--runs runs] [--out .]
 
 Writes, next to this file unless ``--out`` says otherwise:
-    cells/<task>/<reg>/seed<k>.json     the metrics of every cell, without the model or the latents
-    results.json                        pooled success rates with 95% Wilson intervals, and the geometry means
-    tables.md                           the results as Markdown tables
+    results.csv                         one row per (task, method): pooled success with 95% Wilson intervals, and
+                                        the mean and standard deviation of the geometry over seeds
+    seeds.csv                           one row per (task, method, seed)
     figures/success.png                 planning success on easy and hard goals, every task
     figures/distance_fidelity.png       distance fidelity (Spearman ρ of latent cost against path length)
     figures/latent_maps.png             the two leading principal components of each latent, first seed
+    figures/latent_maps.json            the same maps as data, for the interactive figure of the note
+    figures/maze_<task>.png             each task's empty scene, the background of the maps
     figures/training_<task>.png         prediction loss during training, first seed
+    figures/training.json               the same losses as data, for the interactive figure of the note
 """
 
 import argparse
+import csv
 import json
-import shutil
 import statistics
 from pathlib import Path
 
 import matplotlib
+import matplotlib.pyplot
 import torch
 
 matplotlib.use("Agg")
@@ -69,20 +73,76 @@ def name(reg):
     return "random actions" if reg == BASELINE else REGULARIZERS[reg][0]
 
 
-def tables(summary):
-    regs = [r for r in REGULARIZERS if any(r in summary[t] for t in summary)]
-    lines = []
-    for task, rows in summary.items():
-        lines += [f"### {TASKS[task]['name']}", "", "| | " + " | ".join(name(r) for r in regs) + " | random actions |"]
-        lines.append("|---" * (len(regs) + 2) + "|")
+def write_csv(path, rows):
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def result_rows(summary):
+    rows = []
+    for task, regs in summary.items():
+        for reg, row in regs.items():
+            out = {"task": task, "method": reg, "seeds": row["seeds"]}
+            for level in LEVELS:
+                rate = row[f"success_{level}"]
+                out[f"success_{level}"] = round(rate["value"], 4)
+                out[f"success_{level}_low"] = round(rate["low"], 4)
+                out[f"success_{level}_high"] = round(rate["high"], 4)
+                out[f"episodes_{level}"] = rate["n"]
+            for key in GEOMETRY:
+                out[f"{key}_mean"] = round(row[key]["mean"], 4) if key in row else ""
+                out[f"{key}_std"] = round(row[key]["std"], 4) if key in row else ""
+            out["train_minutes"] = round(row["train_minutes"], 2) if "train_minutes" in row else ""
+            rows.append(out)
+    return rows
+
+
+def seed_rows(cells):
+    tasks, methods = list(TASKS), [*REGULARIZERS, BASELINE]
+    rows = []
+    for (task, reg, seed), m in sorted(
+        cells.items(), key=lambda c: (tasks.index(c[0][0]), methods.index(c[0][1]), c[0][2])
+    ):
+        out = {"task": task, "method": reg, "seed": seed}
         for level in LEVELS:
-            cells = [rows[r][f"success_{level}"] for r in [*regs, BASELINE] if r in rows]
-            lines.append(f"| success, {level} | " + " | ".join(f"{c['value']:.0%}" for c in cells) + " |")
-        for key, label in GEOMETRY.items():
-            cells = [rows[r][key] for r in regs if r in rows and key in rows[r]]
-            lines.append(f"| {label} | " + " | ".join(f"{c['mean']:.2f} ± {c['std']:.2f}" for c in cells) + " | |")
-        lines += [""]
-    return "\n".join(lines)
+            out[f"success_{level}"] = round(sum(m["success"][level]) / len(m["success"][level]), 4)
+        for key in [*GEOMETRY, "train_minutes"]:
+            out[key] = round(m[key], 4) if key in m else ""
+        rows.append(out)
+    return rows
+
+
+def principal_components(z):
+    z = z - z.mean(0)
+    pcs = z @ torch.linalg.svd(z, full_matrices=False).Vh[:2].T
+    return pcs / pcs.abs().max()
+
+
+def rounded(x, digits=3):
+    return (
+        [[round(v, digits) for v in row] for row in x.tolist()]
+        if x.dim() == 2
+        else [round(v, digits) for v in x.tolist()]
+    )
+
+
+def latent_map_data(task, data, cells, seed):
+    first = next(iter(data.values()))
+    return {
+        "name": TASKS[task]["name"],
+        "points": rounded(first["points"]),
+        "distance": rounded(first["color"] / first["color"].max()),
+        "maps": {
+            r: {
+                "pcs": rounded(principal_components(d["latents"].float())),
+                "rho": round(cells[task, r, seed]["distance_rho"], 3),
+                "eff_dim": round(plots.participation_ratio(d["latents"].float() - d["latents"].float().mean(0)), 2),
+            }
+            for r, d in data.items()
+        },
+    }
 
 
 def figures(summary, cells, runs, out):
@@ -106,7 +166,7 @@ def figures(summary, cells, runs, out):
     )
 
     seed = SEEDS[0]
-    maps, colors, references, notes, best = {}, {}, {}, {}, {}
+    maps, colors, references, notes, best, interactive = {}, {}, {}, {}, {}, {}
     for task in summary:
         saved = {r: runs / task / r / f"seed{seed}" / "latents.pt" for r in regs}
         if not all(p.exists() for p in saved.values()):
@@ -118,17 +178,28 @@ def figures(summary, cells, runs, out):
         colors[label] = first["color"]
         background = TASKS[task]["make"](1, "cpu").render(torch.full((1, 2), -1.0))[0]
         references[label] = (background, first["points"])
+        image = (background.float() / (255 if background.dtype == torch.uint8 else 1)).clamp(0, 1)
+        matplotlib.pyplot.imsave(out / f"maze_{task}.png", image.permute(1, 2, 0).numpy())
+        interactive[task] = latent_map_data(task, data, cells, seed)
         notes[label] = {name(r): f"ρ {cells[task, r, seed]['distance_rho']:.2f}" for r in regs}
         best[label] = name(max(regs, key=lambda r: cells[task, r, seed]["distance_rho"]))
     if maps:
         plots.latent_maps(maps, colors, references=references, notes=notes, highlight=best).savefig(
             out / "latent_maps.png", dpi=150, bbox_inches="tight"
         )
+        (out / "latent_maps.json").write_text(json.dumps(interactive, separators=(",", ":")))
 
+    training = {}
     for task in summary:
         curves = {name(r): cells[task, r, seed]["losses"]["pred"] for r in regs if (task, r, seed) in cells}
         fig = plots.curves(curves, smooth=5, ylabel=f"{TASKS[task]['name']}: prediction loss", xlabel="step / 10")
         fig.savefig(out / f"training_{task}.png", dpi=150, bbox_inches="tight")
+        training[task] = {
+            r: {k: [float(f"{v:.4g}") for v in values] for k, values in cells[task, r, seed]["losses"].items()}
+            for r in regs
+            if (task, r, seed) in cells
+        }
+    (out / "training.json").write_text(json.dumps(training, separators=(",", ":")))
 
 
 def main():
@@ -140,16 +211,12 @@ def main():
     print(f"{len(cells)} cells")
     if not cells:
         raise SystemExit(f"no runs in {args.runs}: run `python run.py grid` first; nothing was changed")
-    shutil.rmtree(args.out / "cells", ignore_errors=True)
-    for (task, reg, seed), m in cells.items():
-        path = args.out / "cells" / task / reg / f"seed{seed}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(m))
     summary = summarize(cells)
-    (args.out / "results.json").write_text(json.dumps(summary, indent=1))
-    (args.out / "tables.md").write_text(tables(summary))
+    args.out.mkdir(parents=True, exist_ok=True)
+    write_csv(args.out / "results.csv", result_rows(summary))
+    write_csv(args.out / "seeds.csv", seed_rows(cells))
     figures(summary, cells, args.runs, args.out / "figures")
-    print((args.out / "tables.md").read_text())
+    print((args.out / "results.csv").read_text())
 
 
 if __name__ == "__main__":

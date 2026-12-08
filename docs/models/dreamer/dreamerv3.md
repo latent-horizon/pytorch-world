@@ -1,6 +1,6 @@
 # DreamerV3
 
-> Hafner et al., *Mastering Diverse Domains through World Models*, 2023. [Paper](https://arxiv.org/abs/2301.04104) · [Code](https://github.com/danijar/dreamerv3) · [Site](https://danijar.com/dreamerv3) · [Notebook](../../examples/action/dreamerv3.ipynb)
+> Hafner et al., *Mastering Diverse Domains through World Models*, 2023. [Paper](https://arxiv.org/abs/2301.04104) · [Code](https://github.com/danijar/dreamerv3) · [Site](https://danijar.com/dreamerv3) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/dreamerv3.ipynb)
 
 DreamerV3's world model is a recurrent state-space model (RSSM). The model state $s_t = (h_t, z_t)$ joins a deterministic GRU state and a stochastic state of `stoch` categoricals with `classes` classes each:
 

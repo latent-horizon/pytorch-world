@@ -1,6 +1,6 @@
 # CF-JEPA
 
-> Byrd, Wright and Ha, *CF-JEPA: Improving Robustness of JEPA World Models via Controllability Factorization*, 2026. [Paper](https://arxiv.org/abs/2610.00727) · Code: not released · [Notebook](../../examples/action/cfjepa.ipynb)
+> Byrd, Wright and Ha, *CF-JEPA: Improving Robustness of JEPA World Models via Controllability Factorization*, 2026. [Paper](https://arxiv.org/abs/2610.00727) · Code: not released · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/cfjepa.ipynb)
 
 CF-JEPA (controllability factorization) is [LeWM](lewm.md) with its latent split in two, $z = [z^c, z^u]$. The paper's setting is an exogenous block MDP: actions move only part of the state, and distractors move on their own. An action-conditioned causal transformer $g$ predicts the next $z^c$ from $z^c$ alone. A smaller action-free causal transformer $h$ predicts the next $z^u$ from $z^u$ alone. Two small MLPs try to recover the action from consecutive latents. The inverse model $\psi$ reads $z^c$ and is trained normally, so $z^c$ must hold what the agent controls. The adversary $\phi$ reads $z^u$ behind a gradient reversal layer, so the encoder learns to strip action information out of $z^u$. SIGReg, as in LeWM, keeps the latent from collapsing. Planning compares only $z^c$ with the goal, so a disc drifting through the goal image does not count as distance.
 
