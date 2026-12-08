@@ -482,3 +482,25 @@
     height: 56px;
   }
 }
+
+.tw-replays {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.tw-replays figure {
+  margin: 0;
+}
+
+.tw-replays figcaption {
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+  margin-top: 6px;
+}
+
+.tw-replays img {
+  width: 100%;
+  border-radius: 8px;
+}

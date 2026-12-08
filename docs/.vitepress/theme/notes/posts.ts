@@ -1,6 +1,16 @@
+import golfHoles from '../../../../experiments/minigolf/figures/holes.png'
 import latentMaps from '../../../../experiments/regularizers/figures/latent_maps.png'
 
 export const POSTS = [
+  {
+    slug: 'minigolf',
+    date: 'December 2026',
+    title: 'Can a JEPA world model play mini-golf?',
+    summary:
+      'A JEPA trained on random shots holes 80% of trials on 13 holes from pixels, 97% on the hard ones. It loses the easy ones by hitting too hard.',
+    image: golfHoles,
+    tags: ['JEPA', 'planning', 'games']
+  },
   {
     slug: 'regularizers',
     date: 'December 2026',
