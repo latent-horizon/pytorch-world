@@ -16,18 +16,17 @@ const KINDS = { pred: 'prediction loss', reg: 'regularizer loss' } as const
 const LOG_EVERY = 10
 const SMOOTH = 5
 const FLOOR = 1e-5
-const W = 720
-const H = 300
-const M = { top: 12, right: 92, bottom: 28, left: 48 }
-
-const props = withDefaults(defineProps<{ task: string; kind?: keyof typeof KINDS; caption?: boolean }>(), {
-  kind: 'pred',
-  caption: true
-})
+const props = withDefaults(
+  defineProps<{ task: string; kind?: keyof typeof KINDS; caption?: boolean; compact?: boolean }>(),
+  { kind: 'pred', caption: true, compact: false }
+)
+const W = props.compact ? 360 : 720
+const H = props.compact ? 200 : 300
+const M = { top: 12, right: props.compact ? 12 : 92, bottom: 28, left: 48 }
 const task = computed(() => props.task)
 const kind = computed(() => props.kind)
 const hover = ref<number | null>(null)
-const taskName = computed(() => TASKS.find(([key]) => key === task.value)![1])
+const current = computed(() => TASKS.find((t) => t.key === task.value)!)
 
 function smooth(values: number[]) {
   return values.map((_, i) => {
@@ -62,7 +61,7 @@ const yTicks = computed(() => {
 })
 const xTicks = computed(() => {
   const last = (steps.value - 1) * LOG_EVERY
-  const every = last > 2000 ? 1000 : 500
+  const every = props.compact ? (last > 2000 ? 2000 : 1000) : last > 2000 ? 1000 : 500
   return Array.from({ length: Math.floor(last / every) + 1 }, (_, k) => k * every)
 })
 
@@ -87,8 +86,9 @@ const exponent = (k: number) => (k === 0 ? '1' : `10${String(k).replace('-', '‚Å
 </script>
 
 <template>
-  <figure class="tw-chart">
-    <div class="tw-chart__heading">{{ taskName }} ¬∑ {{ KINDS[kind] }}</div>
+  <figure class="tw-chart" :class="{ 'tw-chart--compact': compact }">
+    <div v-if="compact" class="tw-chart__title">{{ current.label }}</div>
+    <div v-else class="tw-chart__heading">{{ current.name }} ¬∑ {{ KINDS[kind] }}</div>
     <div class="tw-lines">
       <svg :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="`${KINDS[kind]} during training`" @mousemove="move" @mouseleave="hover = null">
         <g class="tw-lines__grid">
@@ -109,7 +109,7 @@ const exponent = (k: number) => (k === 0 ? '1' : `10${String(k).replace('-', '‚Å
         <path v-for="s in series" :key="`${s.method}-raw`" :d="path(s.raw)" class="tw-lines__raw" :style="{ stroke: COLORS[s.method] }" />
         <path v-for="s in series" :key="s.method" :d="path(s.smooth)" class="tw-lines__line" :style="{ stroke: COLORS[s.method] }" />
         <text
-          v-for="s in labels"
+          v-for="s in compact ? [] : labels"
           :key="`${s.method}-label`"
           :x="W - M.right + 8"
           :y="s.at + 4"

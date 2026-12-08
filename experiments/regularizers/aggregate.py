@@ -131,7 +131,7 @@ def rounded(x, digits=3):
 def latent_map_data(task, data, cells, seed):
     first = next(iter(data.values()))
     return {
-        "name": TASKS[task]["name"],
+        "name": TASKS[task].name,
         "points": rounded(first["points"]),
         "distance": rounded(first["color"] / first["color"].max()),
         "maps": {
@@ -151,14 +151,14 @@ def figures(summary, cells, runs, out):
     rates = {}
     for task, rows in summary.items():
         for level in LEVELS:
-            rates[f"{TASKS[task]['name']}, {level}"] = {
+            rates[f"{TASKS[task].name}, {level}"] = {
                 name(r): metrics.Rate(**rows[r][f"success_{level}"]) for r in [*regs, BASELINE] if r in rows
             }
     plots.bars(rates, xlabel="success rate", baseline="random actions").savefig(
         out / "success.png", dpi=150, bbox_inches="tight"
     )
     fidelity = {
-        TASKS[task]["name"]: {name(r): rows[r]["distance_rho"]["mean"] for r in regs if r in rows}
+        TASKS[task].name: {name(r): rows[r]["distance_rho"]["mean"] for r in regs if r in rows}
         for task, rows in summary.items()
     }
     plots.bars(fidelity, xlabel="distance fidelity (Spearman ρ)").savefig(
@@ -173,10 +173,10 @@ def figures(summary, cells, runs, out):
             continue
         data = {r: torch.load(p) for r, p in saved.items()}
         first = data[regs[0]]
-        label = TASKS[task]["name"]
+        label = TASKS[task].name
         maps[label] = {name(r): d["latents"].float() for r, d in data.items()}
         colors[label] = first["color"]
-        background = TASKS[task]["make"](1, "cpu").render(torch.full((1, 2), -1.0))[0]
+        background = TASKS[task].background()
         references[label] = (background, first["points"])
         image = (background.float() / (255 if background.dtype == torch.uint8 else 1)).clamp(0, 1)
         matplotlib.pyplot.imsave(out / f"maze_{task}.png", image.permute(1, 2, 0).numpy())
@@ -192,7 +192,7 @@ def figures(summary, cells, runs, out):
     training = {}
     for task in summary:
         curves = {name(r): cells[task, r, seed]["losses"]["pred"] for r in regs if (task, r, seed) in cells}
-        fig = plots.curves(curves, smooth=5, ylabel=f"{TASKS[task]['name']}: prediction loss", xlabel="step / 10")
+        fig = plots.curves(curves, smooth=5, ylabel=f"{TASKS[task].name}: prediction loss", xlabel="step / 10")
         fig.savefig(out / f"training_{task}.png", dpi=150, bbox_inches="tight")
         training[task] = {
             r: {k: [float(f"{v:.4g}") for v in values] for k, values in cells[task, r, seed]["losses"].items()}

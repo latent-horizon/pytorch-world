@@ -1,6 +1,6 @@
 # Anti-collapse regularizers
 
-SIGReg, VICReg, SVReg and Slow SVReg on one end-to-end JEPA world model ([`RegJEPA`](../../torch_world/models/jepa/_svreg.py)), planned with CEM on the U-maze, the Medium maze and Two-Rooms. Only the regularizer changes. Results and discussion: [note](https://latent-horizon.github.io/pytorch-world/notes/regularizers).
+SIGReg, VICReg, SVReg and Slow SVReg on one end-to-end JEPA world model ([`RegJEPA`](../../torch_world/models/jepa/_svreg.py)), planned with CEM on the U-maze, the Medium maze, Two-Rooms and the five [planning puzzles](../../docs/environments/index.md#planning-puzzles) (maze, key-door, Sokoban, ice, checkpoints), each puzzle in its top and first-person view. Only the regularizer changes. Results and discussion: [note](https://latent-horizon.github.io/pytorch-world/notes/regularizers).
 
 ![Planning success](figures/success.png)
 
@@ -14,19 +14,19 @@ SIGReg, VICReg, SVReg and Slow SVReg on one end-to-end JEPA world model ([`RegJE
 | VICReg | variance hinge + 0.04 × covariance; λ = 10 |
 | SVReg | $\mathbb{E}_u \max(0, 1 - \operatorname{std}(z \cdot u))^2$ over 1024 directions; λ = 10 |
 | Slow SVReg | SVReg + slowness on 1/8 of channels (β = 1/λ) + gated residual predictor (gate 0.1) |
-| data | 1024 episodes × 65 steps of 64×64 frames, sticky random actions (p = 0.8) |
+| data | 1024 episodes × 65 steps of 64×64 frames, sticky random actions (p = 0.8); puzzles start each episode from a random valid state of the hard map |
 | training | 5 epochs, 4-frame windows, batch 128, AdamW 5e-4, wd 1e-3, clip 1; 3 seeds |
-| planning | CEM, horizon 8, 128 samples, 16 elites, 5 iterations, replan every step; 60 steps (100 on Medium) |
-| goals | 32 easy (1–2 cells, same room) and 32 hard (≥ 5 cells U-maze, ≥ 7 Medium, other room) per task |
-| distance ρ | Spearman between latent cost and shortest path, 2000 state pairs |
-| position R² | ridge probe from latent to position, held-out episodes |
+| planning | CEM, horizon 8, 128 samples, 16 elites, 5 iterations, replan every step; 60 steps (100 on Medium); puzzles 40 steps easy, 240 hard |
+| goals | 32 easy (1–2 cells, same room, 2–6 moves from solving a puzzle) and 32 hard (≥ 5 cells U-maze, ≥ 7 Medium, other room, the puzzle's own start) per task |
+| distance ρ | Spearman between latent cost and shortest path, 2000 state pairs; for puzzles the exact number of moves, through doors, pushes and slides |
+| position R² | ridge probe from latent to the agent's position, held-out episodes |
 | eff. dim | participation ratio of the latent covariance eigenvalues |
 
 ## Reproduce
 
 ```bash
 cd experiments/regularizers
-python run.py grid --workers 4                              # all 39 cells, resumes
+python run.py grid --workers 4                              # all 169 cells, resumes
 python run.py cell --task medium --reg slow_svreg --seed 0  # one cell
 python aggregate.py                                         # tables and figures
 ```
@@ -36,6 +36,7 @@ python aggregate.py                                         # tables and figures
 | path | holds |
 |---|---|
 | `run.py` | one cell: train, probe, plan |
+| `puzzles.py` | the puzzles as tasks: exact state graph, data, distances, goals |
 | `aggregate.py` | `runs/` → tables and figures |
 | `results.csv` | per task and method: pooled success with 95% Wilson intervals, geometry mean and std over seeds |
 | `seeds.csv` | per task, method and seed |

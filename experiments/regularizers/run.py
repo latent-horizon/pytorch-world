@@ -2,6 +2,7 @@
 
     python run.py cell --task umaze --reg slow_svreg --seed 0     # one cell
     python run.py grid --workers 4                               # every cell not yet done, 4 at a time
+    python run.py grid --tasks maze_top ice_top                  # the cells of some tasks only
 
 Each cell writes to ``runs/<task>/<reg>/seed<k>/``: ``metrics.json`` (planning success per episode, distance
 fidelity, position R², effective dimension, training losses), ``model.pt`` and, for the first seed, ``latents.pt``
@@ -18,6 +19,7 @@ import time
 from pathlib import Path
 
 import torch
+from puzzles import puzzle_tasks
 from torch.utils.data import DataLoader
 
 from torch_world import evaluation, metrics, plots
@@ -55,34 +57,6 @@ def door_path(env, a, b):
 
 def maze_path(env, a, b):
     return env.cells(a, b) + (a - b).norm(dim=-1) / 10
-
-
-TASKS = {
-    "umaze": {
-        "name": "U-maze",
-        "make": lambda n, device: PointMaze("umaze", batch_size=n, device=device),
-        "easy": {"min_cells": 1, "max_cells": 2},
-        "hard": {"min_cells": 5},
-        "steps": 60,
-        "path": maze_path,
-    },
-    "medium": {
-        "name": "Medium",
-        "make": lambda n, device: PointMaze("medium", batch_size=n, device=device),
-        "easy": {"min_cells": 1, "max_cells": 2},
-        "hard": {"min_cells": 7},
-        "steps": 100,
-        "path": maze_path,
-    },
-    "two_rooms": {
-        "name": "Two-Rooms",
-        "make": lambda n, device: TwoRooms(batch_size=n, device=device),
-        "easy": {"same_room": True},
-        "hard": {"same_room": False},
-        "steps": 60,
-        "path": door_path,
-    },
-}
 
 
 def build(reg):
@@ -129,15 +103,70 @@ def geodesic_from(env, start, points, res=96):
     return dist[idx[:, 1], idx[:, 0]]
 
 
+class PointTask:
+    """A continuous point task: the point mazes and Two-Rooms, with the interface every task of the grid shares."""
+
+    def __init__(self, name, make, levels, steps, path):
+        self.name, self._make, self.levels, self.path = name, make, levels, path
+        self.steps = {level: steps for level in LEVELS}
+
+    def make(self, n, device):
+        return self._make(n, device)
+
+    def data(self, n, steps, generator, device):
+        return self.make(n, device).collect(steps, generator=generator)
+
+    def pairs(self, env, n, generator):
+        a, b = env.free(n, generator=generator), env.free(n, generator=generator)
+        return a, b, self.path(env, a, b).cpu()
+
+    def map_points(self, env):
+        points = env.free(SCALE["map"], generator=torch.Generator().manual_seed(6))
+        return points, points.cpu(), geodesic_from(env, points[(points[:, 0] + points[:, 1]).argmin()], points)
+
+    def goals(self, env, level, n, generator):
+        return env.tasks(generator, **self.levels[level])
+
+    def background(self):
+        return self.make(1, "cpu").render(torch.full((1, 2), -1.0))[0]
+
+
+TASKS = {
+    "umaze": PointTask(
+        "U-maze",
+        lambda n, device: PointMaze("umaze", batch_size=n, device=device),
+        {"easy": {"min_cells": 1, "max_cells": 2}, "hard": {"min_cells": 5}},
+        60,
+        maze_path,
+    ),
+    "medium": PointTask(
+        "Medium",
+        lambda n, device: PointMaze("medium", batch_size=n, device=device),
+        {"easy": {"min_cells": 1, "max_cells": 2}, "hard": {"min_cells": 7}},
+        100,
+        maze_path,
+    ),
+    "two_rooms": PointTask(
+        "Two-Rooms",
+        lambda n, device: TwoRooms(batch_size=n, device=device),
+        {"easy": {"same_room": True}, "hard": {"same_room": False}},
+        60,
+        door_path,
+    ),
+    **puzzle_tasks(),
+}
+
+
 def plan(task, policy_for, device):
     """Success per episode ``{level: [bool] * 32}`` of closed-loop planning from fixed starts and goals."""
     spec, out = TASKS[task], {}
-    env = spec["make"](SCALE["tasks"], device)
+    env = spec.make(SCALE["tasks"], device)
     for level in LEVELS:
-        start, goal = env.tasks(torch.Generator().manual_seed(1), **spec[level])
+        start, goal = spec.goals(env, level, SCALE["tasks"], torch.Generator().manual_seed(1))
+        start, goal = start.to(device), goal.to(device)
         policy = policy_for(env, env.render(goal))
         result = evaluation.goal_reaching(
-            env, {"p": policy}, start, goal, steps=SCALE["steps"] or spec["steps"], success="reached"
+            env, {"p": policy}, start, goal, steps=SCALE["steps"] or spec.steps[level], success="reached"
         )
         out[level] = result.success["p"].cpu().tolist()
     return out
@@ -156,8 +185,8 @@ def run_cell(task, reg, seed, out_dir, device):
         (out / "metrics.json").write_text(json.dumps({"task": task, "reg": reg, "seed": seed, "success": success}))
         return
 
-    data = spec["make"](SCALE["episodes"], device).collect(65, generator=torch.Generator().manual_seed(0))
-    held_out = spec["make"](SCALE["held_out"], device).collect(17, generator=torch.Generator().manual_seed(2))
+    data = spec.data(SCALE["episodes"], 65, torch.Generator().manual_seed(0), device)
+    held_out = spec.data(SCALE["held_out"], 17, torch.Generator().manual_seed(2), device)
     loader = DataLoader(TrajectoryDataset(data, window=4), batch_size=128, shuffle=True, drop_last=True)
     torch.manual_seed(seed)
     model = build(reg)
@@ -165,11 +194,10 @@ def run_cell(task, reg, seed, out_dir, device):
     train_minutes = (time.time() - tic) / 60
     torch.save(model.state_dict(), out / "model.pt")
 
-    env = spec["make"](1, device)
-    g = torch.Generator().manual_seed(5)
-    a, b = env.free(SCALE["probe"], generator=g), env.free(SCALE["probe"], generator=g)
-    cost = model.cost(encode(model, env.render(a))[:, None], encode(model, env.render(b))).cpu()
-    frames, states = held_out["pixels"], held_out["states"]
+    env = spec.make(1, device)
+    a, b, path = spec.pairs(env, SCALE["probe"], torch.Generator().manual_seed(5))
+    cost = model.cost(encode(model, env.render(a.to(device)))[:, None], encode(model, env.render(b.to(device)))).cpu()
+    frames, states = held_out["pixels"].to(device), held_out["states"].to(device)
     z = encode(model, frames.flatten(0, 1)).unflatten(0, frames.shape[:2])
     half = len(frames) // 2
     probe = metrics.linear_probe(
@@ -177,10 +205,9 @@ def run_cell(task, reg, seed, out_dir, device):
     )
 
     if seed == SEEDS[0]:
-        points = env.free(SCALE["map"], generator=torch.Generator().manual_seed(6))
-        color = geodesic_from(env, points[(points[:, 0] + points[:, 1]).argmin()], points)
-        latents = encode(model, env.render(points)).cpu()
-        torch.save({"points": points.cpu(), "color": color, "latents": latents.half()}, out / "latents.pt")
+        states, points, color = spec.map_points(env)
+        latents = encode(model, env.render(states.to(device))).cpu()
+        torch.save({"points": points.cpu(), "color": color.cpu(), "latents": latents.half()}, out / "latents.pt")
 
     cem = CEM(horizon=8, action_dim=2, num_samples=128, num_elites=16, iterations=5, bounds=(-1, 1), objective="path")
     success = plan(task, lambda env, goals: evaluation.goal_policy(model, cem, goals), device)
@@ -189,7 +216,7 @@ def run_cell(task, reg, seed, out_dir, device):
         "reg": reg,
         "seed": seed,
         "success": success,
-        "distance_rho": spearman(cost, spec["path"](env, a, b).cpu()),
+        "distance_rho": spearman(cost, path),
         "position_r2": probe.score,
         "eff_dim": plots.participation_ratio(z.flatten(0, 1)),
         "train_minutes": train_minutes,
@@ -199,16 +226,16 @@ def run_cell(task, reg, seed, out_dir, device):
     (out / "metrics.json").write_text(json.dumps(result))
 
 
-def cells():
-    for task in TASKS:
+def cells(tasks):
+    for task in tasks:
         yield task, BASELINE, SEEDS[0]
         for reg in REGULARIZERS:
             for seed in SEEDS:
                 yield task, reg, seed
 
 
-def run_grid(out_dir, workers):
-    pending = [c for c in cells() if not (out_dir / c[0] / c[1] / f"seed{c[2]}" / "metrics.json").exists()]
+def run_grid(out_dir, workers, tasks):
+    pending = [c for c in cells(tasks) if not (out_dir / c[0] / c[1] / f"seed{c[2]}" / "metrics.json").exists()]
     print(f"{len(pending)} cells to run, {workers} at a time", flush=True)
     running, failed, tic = [], [], time.time()
     while pending or running:
@@ -238,6 +265,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("mode", choices=("cell", "grid"))
     parser.add_argument("--task", choices=list(TASKS))
+    parser.add_argument("--tasks", nargs="+", choices=list(TASKS), default=list(TASKS), help="grid: these tasks only")
     parser.add_argument("--reg", choices=[*REGULARIZERS, BASELINE])
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", type=Path, default=None, help="runs/ (runs/smoke/ with --smoke) by default")
@@ -253,7 +281,7 @@ def main():
     if args.mode == "cell":
         run_cell(args.task, args.reg, args.seed, args.out, device)
     else:
-        sys.exit(run_grid(args.out, args.workers))
+        sys.exit(run_grid(args.out, args.workers, args.tasks))
 
 
 if __name__ == "__main__":
