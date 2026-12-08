@@ -16,7 +16,7 @@ and the arrow is the one it plays, also drawn from the ball on the game panel wh
 
 A JEPA has no decoder, so imagined positions are read from predicted latents by a linear probe, fit on the model's
 own predictions of held-out random shots. Writes ``figures/play_<hole>_<method>.webp`` (animated WebP, drawn at
-twice its display size for sharp screens).
+twice its display size for sharp screens) and a ``.gif`` at display size for sharing.
 
 ``--basins`` instead writes ``basins.csv``: for every hole, model and seed, how far the bottom of the model's cost
 map (the resting spot it rates closest to the goal) lies from the cup, in cells.
@@ -349,6 +349,11 @@ def replay(hole, method, runs, device):
     durations.append(2600)
     path = ROOT / "figures" / f"play_{hole}_{method}.webp"
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=durations, loop=0, quality=90, method=6)
+    gif = [f.resize((f.width // OUT, f.height // OUT), Image.LANCZOS) for f in frames]
+    gif = [f.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE) for f in gif]
+    gif[0].save(
+        path.with_suffix(".gif"), save_all=True, append_images=gif[1:], duration=durations, loop=0, optimize=True
+    )
     return holed
 
 
