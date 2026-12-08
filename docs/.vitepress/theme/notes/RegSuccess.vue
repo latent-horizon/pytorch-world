@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import { BASELINE, HIGHLIGHT, METHODS, TASKS, percent, result } from './regularizers'
 
-const level = ref<'hard' | 'easy'>('hard')
+const props = defineProps<{ level: 'hard' | 'easy' }>()
+const level = computed(() => props.level)
 const hover = ref<string | null>(null)
 
 const panels = computed(() =>
@@ -28,18 +29,7 @@ const panels = computed(() =>
 
 <template>
   <figure class="tw-chart">
-    <div class="tw-chart__controls" role="tablist">
-      <button
-        v-for="option in ['hard', 'easy'] as const"
-        :key="option"
-        role="tab"
-        :aria-selected="level === option"
-        :class="{ active: level === option }"
-        @click="level = option"
-      >
-        {{ option }} goals
-      </button>
-    </div>
+    <div class="tw-chart__heading">{{ level }} goals</div>
     <div v-for="panel in panels" :key="panel.task" class="tw-chart__panel">
       <div class="tw-chart__title">{{ panel.label }}</div>
       <div

@@ -17,27 +17,45 @@ A JEPA world model trained end to end, with no EMA target and no stop-gradient, 
 
 Hard goals sit at least 5 cells away in the U-maze, 7 in Medium, and in the other room in Two-Rooms, so the planner has to go around walls. Slow SVReg reaches 42%, 51% and 50% of them. In the mazes, every other regularizer does no better than random actions.
 
-<RegSuccess />
+<RegSuccess level="hard" />
+
+On easy goals, 1–2 cells away or in the same room, most regularizers do well, but VICReg in both mazes and SVReg on Medium fall below random actions.
+
+<RegSuccess level="easy" />
 
 ## Geometry predicts planning, content does not
 
 All four latents can encode the point's position: SIGReg's linear probe reaches R² ≥ 0.99. What separates them is whether **distance in the latent follows the path through the maze**. Slow SVReg's ρ is 0.83–0.84 in the mazes. SIGReg's is about 0.3, so its planner heads straight into walls.
 
-<RegGeometry />
+<RegGeometry measure="distance_rho" />
 
-Switch to *effective dim.* to see the failures: VICReg collapses to 1–3 dimensions in both mazes at this weight, and one SVReg seed on Medium falls to 1.1.
+The position probe shows that content is not the issue: SIGReg reads out position as well as Slow SVReg on every task (R² ≥ 0.99), yet plans far worse.
+
+<RegGeometry measure="position_r2" />
+
+The effective dimension shows the failures: VICReg collapses to 1–3 dimensions in both mazes at this weight, and one SVReg seed on Medium falls to 1.1.
+
+<RegGeometry measure="eff_dim" />
 
 ## What the latents look like
 
-<RegLatentMaps />
+<RegLatentMaps task="umaze" :caption="false" />
+
+<RegLatentMaps task="medium" :caption="false" />
+
+<RegLatentMaps task="two_rooms" />
 
 Slow SVReg lays the Medium maze out along its corridors: brush a corner of the maze and its states light up at one end of the map. In SIGReg, the same states run through the middle of the map, on top of states from the other end of the maze. VICReg breaks the maze into a few clusters. In Two-Rooms, Slow SVReg splits the rooms into two sheets that meet at the door.
 
 ## Training
 
-A low prediction loss is not a good sign on its own. On Medium, VICReg's prediction loss falls to zero because its latent has collapsed, so the next latent is trivial to predict. SVReg's loss on Medium drops early and then climbs back, in the run whose map tangles (ρ 0.12). Slow SVReg starts near zero because its gated predictor begins close to copying the current latent. First seed; switch to the regularizer's own loss below.
+A low prediction loss is not a good sign on its own. On Medium, VICReg's prediction loss falls to zero because its latent has collapsed, so the next latent is trivial to predict. SVReg's loss on Medium drops early and then climbs back, in the run whose map tangles (ρ 0.12). Slow SVReg starts near zero because its gated predictor begins close to copying the current latent.
 
-<RegTraining />
+<RegTraining task="umaze" :caption="false" />
+
+<RegTraining task="medium" :caption="false" />
+
+<RegTraining task="two_rooms" />
 
 ## Summary
 

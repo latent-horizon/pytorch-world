@@ -10,7 +10,8 @@ const MEASURES = {
 
 type Measure = keyof typeof MEASURES
 
-const measure = ref<Measure>('distance_rho')
+const props = defineProps<{ measure: Measure }>()
+const measure = computed(() => props.measure)
 const hover = ref<string | null>(null)
 
 const panels = computed(() => {
@@ -39,18 +40,7 @@ const format = (value: number) => (measure.value === 'eff_dim' ? value.toFixed(1
 
 <template>
   <figure class="tw-chart">
-    <div class="tw-chart__controls" role="tablist">
-      <button
-        v-for="(spec, key) in MEASURES"
-        :key="key"
-        role="tab"
-        :aria-selected="measure === key"
-        :class="{ active: measure === key }"
-        @click="measure = key"
-      >
-        {{ spec.label }}
-      </button>
-    </div>
+    <div class="tw-chart__heading">{{ MEASURES[measure].label }}</div>
     <div v-for="panel in panels" :key="panel.task" class="tw-chart__panel">
       <div class="tw-chart__title">{{ panel.label }}</div>
       <div

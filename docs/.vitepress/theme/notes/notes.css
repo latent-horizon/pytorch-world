@@ -451,3 +451,14 @@
   line-height: 1.35;
   color: var(--vp-c-text-1);
 }
+
+.tw-chart__heading {
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+
+.tw-chart__heading::first-letter {
+  text-transform: uppercase;
+}

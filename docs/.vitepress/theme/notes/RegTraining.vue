@@ -20,9 +20,14 @@ const W = 720
 const H = 300
 const M = { top: 12, right: 92, bottom: 28, left: 48 }
 
-const task = ref('medium')
-const kind = ref<keyof typeof KINDS>('pred')
+const props = withDefaults(defineProps<{ task: string; kind?: keyof typeof KINDS; caption?: boolean }>(), {
+  kind: 'pred',
+  caption: true
+})
+const task = computed(() => props.task)
+const kind = computed(() => props.kind)
 const hover = ref<number | null>(null)
+const taskName = computed(() => TASKS.find(([key]) => key === task.value)![1])
 
 function smooth(values: number[]) {
   return values.map((_, i) => {
@@ -83,29 +88,7 @@ const exponent = (k: number) => (k === 0 ? '1' : `10${String(k).replace('-', '‚Å
 
 <template>
   <figure class="tw-chart">
-    <div class="tw-chart__controls" role="tablist">
-      <button
-        v-for="[key, label] in TASKS"
-        :key="key"
-        role="tab"
-        :aria-selected="task === key"
-        :class="{ active: task === key }"
-        @click="task = key"
-      >
-        {{ label }}
-      </button>
-      <span class="tw-chart__spacer" />
-      <button
-        v-for="(label, key) in KINDS"
-        :key="key"
-        role="tab"
-        :aria-selected="kind === key"
-        :class="{ active: kind === key }"
-        @click="kind = key"
-      >
-        {{ label }}
-      </button>
-    </div>
+    <div class="tw-chart__heading">{{ taskName }} ¬∑ {{ KINDS[kind] }}</div>
     <div class="tw-lines">
       <svg :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="`${KINDS[kind]} during training`" @mousemove="move" @mouseleave="hover = null">
         <g class="tw-lines__grid">
@@ -158,9 +141,8 @@ const exponent = (k: number) => (k === 0 ? '1' : `10${String(k).replace('-', '‚Å
         </div>
       </div>
     </div>
-    <figcaption>
+    <figcaption v-if="props.caption">
       {{ KINDS[kind] }} during training, first seed, log scale; a {{ SMOOTH }}-point moving average over the raw trace.
-      Regularizer losses have different units, so compare their shapes, not their levels.
     </figcaption>
   </figure>
 </template>
