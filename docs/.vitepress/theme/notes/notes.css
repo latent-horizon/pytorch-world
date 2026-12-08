@@ -499,22 +499,64 @@
   margin-top: 6px;
 }
 
-.tw-downloads {
+.tw-media {
+  position: relative;
+}
+
+.tw-media img {
   display: block;
-  margin-top: 6px;
-  font-family: var(--tw-font-label);
-  font-size: 12px;
-  color: var(--vp-c-text-3);
+}
+
+.tw-downloads {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tw-media:hover .tw-downloads,
+.tw-downloads:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tw-downloads {
+    opacity: 1;
+  }
 }
 
 .tw-downloads a {
-  margin-left: 8px;
-  color: var(--vp-c-brand-1);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(15, 17, 21, 0.78);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: var(--tw-font-label);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #e2e6ec;
   text-decoration: none;
 }
 
 .tw-downloads a:hover {
-  text-decoration: underline;
+  background: rgba(15, 17, 21, 0.92);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.tw-downloads svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 
