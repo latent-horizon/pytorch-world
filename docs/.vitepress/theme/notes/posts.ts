@@ -7,7 +7,7 @@ export const POSTS = [
     date: 'December 2026',
     title: 'A world model learns mini-golf from random shots, and finds the easy holes hardest',
     summary:
-      'A JEPA trained on random shots reaches an 80% success rate on 13 holes, 97% on the hard ones, with a view of what it sees as it plans. It loses the easy ones by hitting too hard.',
+      'A JEPA trained on random shots reaches an 80% success rate on 13 holes, 97% on the hard ones, with a view of what it sees as it plans. It loses the easy ones by planning too far ahead.',
     image: golfHoles,
     tags: ['JEPA', 'planning', 'games']
   },

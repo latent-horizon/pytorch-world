@@ -5,13 +5,14 @@
 Left, the real game: each shot the planner chose, with the ball rolling. Right, the model's view of the same moment:
 
 - the background is the model's goal cost, the latent distance between the frame with the ball at each spot and the
-  goal image (darker is closer to the goal as the model sees it);
-- small dots are where the model imagines the last CEM iteration's candidate shots end, colored by their planning
-  cost (bright is cheaper);
-- the ring is where it imagines the chosen shot ends, and the cross, after the shot, is where the ball really stopped.
+  goal image; it glows where the model rates the ball close to the goal, with faint lines of equal cost;
+- the cloud of amber dots is where the model imagines the last CEM iteration's candidate shots end;
+- the amber ring is where it imagines the chosen shot ends, and the white cross, after the shot, is where the ball
+  really stopped.
 
 A JEPA has no decoder, so imagined positions are read from predicted latents by a linear probe, fit on the model's
-own predictions of held-out random shots. Writes ``figures/play_<hole>_<method>.webp`` (animated WebP).
+own predictions of held-out random shots. Writes ``figures/play_<hole>_<method>.webp`` (animated WebP, drawn at
+twice its display size for sharp screens).
 
 ``--basins`` instead writes ``basins.csv``: for every hole, model and seed, how far the bottom of the model's cost
 map (the resting spot it rates closest to the goal) lies from the cup, in cells.
@@ -19,6 +20,7 @@ map (the resting spot it rates closest to the goal) lies from the cup, in cells.
 
 import argparse
 import csv
+import math
 from pathlib import Path
 
 import torch
@@ -29,9 +31,13 @@ from torch_world import evaluation
 from torch_world.planning import CEM
 
 ROOT = Path(__file__).parent
-SIZE, SUPER, HEADER, FOOTER, GAP = 360, 2, 40, 58, 14
-INK, MUTED, BAR = (236, 239, 244), (150, 156, 168), (20, 23, 28)
-CUP, CHOSEN, REAL, TRAIL = (90, 200, 255), (255, 255, 255), (90, 230, 140), (255, 255, 255)
+PANEL, PAD, GAP, CAPTION, RADIUS = 340, 14, 12, 34, 10
+OUT, SUPER = 2, 2
+S = OUT * SUPER
+BACKGROUND, WALL, INK, MUTED = (15, 17, 21), (38, 42, 50), (226, 230, 236), (128, 135, 148)
+RAMP = ((22, 26, 33), (28, 62, 78), (52, 128, 138), (150, 228, 205))
+AMBER, WHITE, GREEN = (255, 186, 84), (255, 255, 255), (120, 220, 150)
+ROLL_FRAMES = 36
 
 
 class Recorder:
@@ -73,43 +79,55 @@ def cost_map(model, env, goal, per_cell=4):
     return cost, blocked
 
 
-def colormap(t):
-    """``t`` in ``[0, 1]`` to RGB ``(..., 3)``: dark violet (0) through magenta and orange to pale yellow (1)."""
-    stops = torch.tensor(
-        [[0.04, 0.03, 0.15], [0.32, 0.07, 0.43], [0.68, 0.17, 0.45], [0.95, 0.45, 0.25], [0.99, 0.93, 0.62]]
-    )
-    t = t.clamp(0, 1) * (len(stops) - 1)
+def ramp(closeness):
+    """``closeness`` in ``[0, 1]`` to RGB in ``[0, 1]``, ``(..., 3)``: dark slate (far) through teal to pale mint."""
+    stops = torch.tensor(RAMP, dtype=torch.float32) / 255
+    t = closeness.clamp(0, 1) * (len(stops) - 1)
     i = t.floor().long().clamp(max=len(stops) - 2)
     f = (t - i)[..., None]
     return stops[i] * (1 - f) + stops[i + 1] * f
 
 
-def rgb(color):
-    return tuple(round(255 * c) for c in color.tolist())
+def blur(t, sigma):
+    """Gaussian blur of a 2-D map ``t`` with ``sigma`` in samples."""
+    x = torch.arange(-3 * math.ceil(sigma), 3 * math.ceil(sigma) + 1, dtype=torch.float32)
+    k = torch.exp(-(x**2) / (2 * sigma**2))
+    k = k / k.sum()
+    pad = len(x) // 2
+    t = torch.nn.functional.pad(t[None, None], (pad, pad, pad, pad), mode="replicate")
+    t = torch.nn.functional.conv2d(t, k.view(1, 1, 1, -1))
+    return torch.nn.functional.conv2d(t, k.view(1, 1, -1, 1))[0, 0]
+
+
+def extent(env):
+    """Width and height of a panel in drawing pixels: the course, its longer side ``PANEL * S``."""
+    side = max(env.width, env.height)
+    return round(env.width / side * PANEL * S), round(env.height / side * PANEL * S)
 
 
 def view_image(env, cost, blocked):
-    """The cost map over the course, smoothly upsampled, with rails and water in slate: ``SIZE * SUPER`` square."""
+    """The cost map over the course, smoothed, with lines of equal cost and rails and water in slate."""
     free = cost[~blocked]
-    low, high = free.min(), free.quantile(0.95)
+    low, high = free.min(), free.quantile(0.9)
     t = ((cost - low) / (high - low)).clamp(0, 1)
-    t = torch.where(blocked, t[~blocked].mean(), t)
-    side, n = max(env.width, env.height), SIZE * SUPER
-    h, w = round(env.height / side * n), round(env.width / side * n)
-    smooth = torch.nn.functional.interpolate(t[None, None].cpu(), size=(h, w), mode="bicubic", align_corners=False)
-    color = colormap(smooth[0, 0])
+    t = torch.where(blocked, t[~blocked].mean(), t).cpu()
+    w, h = extent(env)
+    smooth = torch.nn.functional.interpolate(blur(t, 2.0)[None, None], size=(h, w), mode="bicubic")[0, 0]
+    closeness = (1 - smooth.clamp(0, 1)) ** 1.6
+    color = ramp(closeness)
+    level = (smooth.clamp(0, 1) * 6).floor()
+    edge = torch.zeros_like(level, dtype=torch.bool)
+    edge[1:] |= level[1:] != level[:-1]
+    edge[:, 1:] |= level[:, 1:] != level[:, :-1]
+    edge = torch.nn.functional.max_pool2d(edge[None, None].float(), 3, 1, 1)[0, 0] > 0
+    color[edge] = color[edge] * 0.88 + 0.12
     wall = torch.nn.functional.interpolate(blocked[None, None].float().cpu(), size=(h, w), mode="nearest")[0, 0] > 0.5
-    color[wall] = torch.tensor([0.17, 0.19, 0.23])
-    canvas = torch.tensor([0.08, 0.09, 0.11]).repeat(n, n, 1)
-    top, left = (n - h) // 2, (n - w) // 2
-    canvas[top : top + h, left : left + w] = color
-    return Image.fromarray((canvas * 255).round().byte().numpy())
+    color[wall] = torch.tensor(WALL, dtype=torch.float32) / 255
+    return Image.fromarray((color * 255).round().byte().numpy())
 
 
-def to_pixel(env, xy, scale=SUPER):
-    side = max(env.width, env.height)
-    offset = torch.tensor([(side - env.width) / 2, (side - env.height) / 2])
-    return ((xy.cpu().float() + offset) / side * SIZE * scale).tolist()
+def to_pixel(env, xy):
+    return (xy.cpu().float() / max(env.width, env.height) * PANEL * S).tolist()
 
 
 def font(size):
@@ -120,87 +138,85 @@ def font(size):
 
 
 def ring(draw, x, y, r, color, width):
-    draw.ellipse((x - r, y - r, x + r, y + r), outline=color, width=width)
+    draw.ellipse((x - r, y - r, x + r, y + r), outline=color, width=round(width))
 
 
-def disc(draw, x, y, r, fill, outline=None):
-    draw.ellipse((x - r, y - r, x + r, y + r), fill=fill, outline=outline, width=SUPER)
+def disc(draw, x, y, r, fill, outline=None, width=0):
+    draw.ellipse((x - r, y - r, x + r, y + r), fill=fill, outline=outline, width=round(width))
 
 
 def cross(draw, x, y, r, color, width):
-    draw.line((x - r, y - r, x + r, y + r), fill=color, width=width)
-    draw.line((x - r, y + r, x + r, y - r), fill=color, width=width)
+    draw.line((x - r, y - r, x + r, y + r), fill=color, width=round(width))
+    draw.line((x - r, y + r, x + r, y - r), fill=color, width=round(width))
 
 
-def legend(frame):
-    """Symbols and the cost color bar under the two panels."""
-    draw, s = ImageDraw.Draw(frame), SUPER
-    y = (HEADER + SIZE + 20) * s
-    x = 10 * s
-    items = [
-        (lambda x: disc(draw, x, y, 3 * s, rgb(colormap(torch.tensor(0.9)))), "imagined landing of a candidate shot"),
-        (lambda x: ring(draw, x, y, 7 * s, CHOSEN, 2 * s), "chosen shot, imagined"),
-        (lambda x: cross(draw, x, y, 6 * s, REAL, 3 * s), "where the ball stopped"),
-        (lambda x: ring(draw, x, y, 7 * s, CUP, 2 * s), "cup"),
-    ]
-    for symbol, text in items:
-        symbol(x + 8 * s)
-        draw.text((x + 20 * s, y - 7 * s), text, fill=MUTED, font=font(12 * s))
-        x += (30 + 6.6 * len(text)) * s
-    y2 = (HEADER + SIZE + 42) * s
-    draw.text((10 * s, y2 - 7 * s), "model's goal cost:", fill=MUTED, font=font(12 * s))
-    x0, x1 = 130 * s, 330 * s
-    for i in range(x1 - x0):
-        draw.line((x0 + i, y2 - 5 * s, x0 + i, y2 + 5 * s), fill=rgb(colormap(torch.tensor(i / (x1 - x0)))))
-    draw.text((x1 + 8 * s, y2 - 7 * s), "close to the goal ... far", fill=MUTED, font=font(12 * s))
+def origins(width):
+    """Top-left corners of the game panel and the model panel, in drawing pixels, for panels ``width`` wide."""
+    return (PAD * S, PAD * S), (PAD * S + width + GAP * S, PAD * S)
 
 
-def chrome(hole, shot, budget):
-    """The frame's background, header and legend, ``SUPER`` times the final size."""
-    s = SUPER
-    frame = Image.new("RGB", ((2 * SIZE + GAP) * s, (HEADER + SIZE + FOOTER) * s), BAR)
+def backdrop(game, view):
+    """The frame without marks: both panels with rounded corners and their captions, at ``S`` times the point size."""
+    w, h = game.size
+    frame = Image.new("RGB", (2 * w + (2 * PAD + GAP) * S, h + (PAD + CAPTION) * S), BACKGROUND)
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, h - 1), RADIUS * S, fill=255)
+    (gx, gy), (vx, vy) = origins(w)
+    frame.paste(game, (gx, gy), mask)
+    frame.paste(view, (vx, vy), mask)
     draw = ImageDraw.Draw(frame)
-    draw.text((10 * s, 12 * s), "What happens", fill=INK, font=font(16 * s))
-    draw.text(((SIZE + GAP + 10) * s, 12 * s), "What the model sees", fill=INK, font=font(16 * s))
-    status = f"{hole} · shot {shot} of {budget}" if shot else f"{hole} · {budget} shots allowed"
-    width = draw.textlength(status, font=font(13 * s))
-    draw.text(((2 * SIZE + GAP - 10) * s - width, 14 * s), status, fill=MUTED, font=font(13 * s))
-    legend(frame)
+    y = gy + h + 10 * S
+    draw.text((gx + 2 * S, y), "the game", fill=MUTED, font=font(13 * S))
+    draw.text((vx + 2 * S, y), "what the model sees", fill=MUTED, font=font(13 * S))
+    bar_right, bar_width = vx + w - 2 * S, 64 * S
+    far = draw.textlength("far", font=font(11 * S))
+    x1 = bar_right - far - 6 * S
+    x0 = x1 - bar_width
+    for i in range(bar_width):
+        closeness = torch.tensor(1 - i / bar_width) ** 1.6
+        draw.line((x0 + i, y + 4 * S, x0 + i, y + 10 * S), fill=tuple(round(255 * c) for c in ramp(closeness).tolist()))
+    draw.text((x1 + 6 * S, y + S), "far", fill=MUTED, font=font(11 * S))
+    near = draw.textlength("goal", font=font(11 * S))
+    draw.text((x0 - near - 6 * S, y + S), "goal", fill=MUTED, font=font(11 * S))
     return frame
 
 
-def panel(env, base, game, view, trail, plan=None, landed=None):
-    """One frame: the real game (left) and the model's view (right), each with the ball's trail so far."""
-    s = SUPER
-    frame = base.copy()
-    frame.paste(game.resize((SIZE * s, SIZE * s), Image.LANCZOS), (0, HEADER * s))
-    frame.paste(view, ((SIZE + GAP) * s, HEADER * s))
+def status(env, frame, text, color=MUTED):
     draw = ImageDraw.Draw(frame)
-    left, right = (0, HEADER * s), ((SIZE + GAP) * s, HEADER * s)
+    w, h = extent(env)
+    (gx, gy), _ = origins(w)
+    width = draw.textlength(text, font=font(13 * S))
+    draw.text((gx + w - 2 * S - width, gy + h + 10 * S), text, fill=color, font=font(13 * S))
+
+
+def marks(env, frame, trail, origin=None, candidates=None, chosen=None, landed=None):
+    """Draws the trail on both panels and, on the model panel, the cup, the plan from ``origin`` and the landing."""
+    overlay = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    (gx, gy), (vx, vy) = origins(extent(env)[0])
     points = [to_pixel(env, xy) for xy in trail]
-    for dx, dy in (left, right):
+    for dx, dy in ((gx, gy), (vx, vy)):
         if len(points) > 1:
-            draw.line([(x + dx, y + dy) for x, y in points], fill=TRAIL, width=s, joint="curve")
-    dx, dy = right
-    hx, hy = to_pixel(env, env.cup)
-    ring(draw, hx + dx, hy + dy, 8 * s, CUP, 2 * s)
-    if plan is not None:
-        targets, costs, chosen, origin = plan
-        order = costs.argsort(descending=True)
-        rank = torch.empty_like(costs)
-        rank[order] = torch.linspace(0, 1, len(costs))
-        for (px, py), r in sorted(zip(to_pixel(env, targets), rank.tolist()), key=lambda item: item[1]):
-            disc(draw, px + dx, py + dy, 2.5 * s, rgb(colormap(torch.tensor(0.45 + 0.55 * r))))
-        ox, oy = to_pixel(env, origin)
-        cx, cy = to_pixel(env, chosen)
-        draw.line((ox + dx, oy + dy, cx + dx, cy + dy), fill=CHOSEN, width=s)
-        ring(draw, cx + dx, cy + dy, 9 * s, CHOSEN, 2 * s)
+            draw.line([(x + dx, y + dy) for x, y in points], fill=(*WHITE, 150), width=round(1.5 * S), joint="curve")
+    cx, cy = to_pixel(env, env.cup)
+    ring(draw, cx + vx, cy + vy, 7 * S, (*WHITE, 210), 1.5 * S)
+    if candidates is not None:
+        for px, py in to_pixel(env, candidates):
+            disc(draw, px + vx, py + vy, 1.8 * S, (*AMBER, 110))
+    if chosen is not None:
+        (ox, oy), (px, py) = to_pixel(env, origin), to_pixel(env, chosen)
+        draw.line((ox + vx, oy + vy, px + vx, py + vy), fill=(*AMBER, 170), width=round(1.2 * S))
+        ring(draw, px + vx, py + vy, 8 * S, (*AMBER, 255), 2 * S)
     if landed is not None:
         lx, ly = to_pixel(env, landed)
-        cross(draw, lx + dx, ly + dy, 7 * s, REAL, 3 * s)
+        cross(draw, lx + vx, ly + vy, 5 * S, (*WHITE, 255), 2 * S)
     bx, by = points[-1]
-    disc(draw, bx + dx, by + dy, 5 * s, "white", outline=(20, 20, 20))
-    return frame.resize((2 * SIZE + GAP, HEADER + SIZE + FOOTER), Image.LANCZOS)
+    disc(draw, bx + vx, by + vy, 4.5 * S, (*WHITE, 255), outline=(*BACKGROUND, 255), width=1.2 * S)
+    return Image.alpha_composite(frame.convert("RGBA"), overlay).convert("RGB")
+
+
+def finish(frame):
+    return frame.resize((frame.width // SUPER, frame.height // SUPER), Image.LANCZOS)
 
 
 def replay(hole, method, runs, device):
@@ -210,7 +226,7 @@ def replay(hole, method, runs, device):
     probe = fit_probe(model, hole, device)
     torch.manual_seed(0)
     env = make(hole, 1, device)
-    env.render_size = SIZE * SUPER
+    env.render_size = PANEL * S
     goal_image = env.render(env.goal)
     with torch.no_grad():
         goal = model.encode(goal_image[:, None])[:, 0]
@@ -220,44 +236,59 @@ def replay(hole, method, runs, device):
     policy = evaluation.goal_policy(recorder, cem, goal_image, context=model.history)
 
     def game(state):
-        return Image.fromarray((env.render_frame(state)[0].permute(1, 2, 0).clamp(0, 1) * 255).byte().cpu().numpy())
+        image = env.render_frame(state)[0].permute(1, 2, 0).clamp(0, 1) * 255
+        image = Image.fromarray(image.byte().cpu().numpy()).resize((PANEL * S, PANEL * S), Image.LANCZOS)
+        (w, h), n = extent(env), PANEL * S
+        return image.crop(((n - w) // 2, (n - h) // 2, (n - w) // 2 + w, (n - h) // 2 + h))
+
+    def frame(state, label, color=MUTED, **kw):
+        image = marks(env, backdrop(game(state), view), **kw)
+        status(env, image, label, color)
+        return finish(image)
 
     budget = env.max_episode_steps
     frames, durations = [], []
     obs = env.reset(env.state.clone())
-    frames.append(panel(env, chrome(hole, 0, budget), game(env.state), view, [env.state[0, :2]]))
-    durations.append(1200)
+    played = env.state[:, :2].cpu()
+    frames.append(frame(env.state, f"{hole} · {budget} shots", trail=played))
+    durations.append(1000)
     for shot_number in range(1, budget + 1):
         shot = policy(obs)
         context, actions, out = recorder.last
         with torch.no_grad():
-            first = out[:, context]
-            costs = (out[:, context:] - goal).square().mean(-1).mean(-1)
             mine = torch.cat([actions[:1, : context - 1], shot[:, None], actions[:1, context:]], 1)
-            chosen = probe(recorder.model.rollout(out[:1, :context], mine)[:, context])[0]
+            chosen = probe(recorder.model.rollout(out[:1, :context], mine)[:, context])[0].cpu()
+            candidates = probe(out[:, context]).cpu()
         start = env.state.clone()
-        plan = (probe(first).cpu(), costs.cpu(), chosen.cpu(), start[0, :2].cpu())
-        base = chrome(hole, shot_number, budget)
-        frames.append(panel(env, base, game(start), view, [start[0, :2]], plan))
-        durations.append(1400)
+        origin = start[0, :2].cpu()
+        label = f"{hole} · shot {shot_number} of {budget}"
+        plan = {"trail": played, "origin": origin, "chosen": chosen}
+        frames.append(frame(start, label, trail=played, candidates=candidates))
+        durations.append(800)
+        frames.append(frame(start, label, **plan, candidates=candidates))
+        durations.append(1000)
         end, path = env.simulate(start, shot, path=True)
-        steps = path[:, 0]
+        steps = path[:, 0].cpu()
         moving = (steps[1:] - steps[:-1]).norm(dim=-1) > 1e-6
-        last = int(moving.nonzero().max()) + 2 if moving.any() else 1
-        steps = steps[:last]
-        for i in range(2, len(steps) + 2, 2):
-            now = steps[min(i, len(steps) - 1)]
-            frames.append(panel(env, base, game(torch.cat([now, start[0, 2:]])[None]), view, steps[: i + 1], plan))
+        steps = steps[: int(moving.nonzero().max()) + 2 if moving.any() else 1]
+        stride = max(1, math.ceil(len(steps) / ROLL_FRAMES))
+        for i in range(stride, len(steps), stride):
+            now = torch.cat([steps[i].to(start.device), start[0, 2:]])[None]
+            frames.append(frame(now, label, **plan | {"trail": torch.cat([played, steps[: i + 1]])}))
             durations.append(30)
         obs = env.step(shot)
-        frames.append(panel(env, base, game(env.state), view, steps, plan, landed=end[0, :2]))
-        durations.append(1600)
+        played = torch.cat([played, steps, env.state[:, :2].cpu()])
+        frames.append(frame(env.state, label, **plan | {"trail": played}, landed=end[0, :2]))
+        durations.append(1300)
         if env.transition.done.all():
             break
-    durations[-1] = 3000
+    holed = bool(env.transition.success[0])
+    outcome = f"{hole} · holed in {shot_number}" if holed else f"{hole} · not holed"
+    frames.append(frame(env.state, outcome, GREEN if holed else MUTED, trail=played))
+    durations.append(2600)
     path = ROOT / "figures" / f"play_{hole}_{method}.webp"
-    frames[0].save(path, save_all=True, append_images=frames[1:], duration=durations, loop=0, quality=88, method=6)
-    return bool(env.transition.success[0])
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=durations, loop=0, quality=90, method=6)
+    return holed
 
 
 def basins(runs, device):
@@ -290,7 +321,7 @@ def main():
     parser.add_argument("--holes", nargs="+", choices=HOLES, default=["straight", "dogleg", "spiral"])
     parser.add_argument("--methods", nargs="+", choices=list(MODELS), default=["sigreg"])
     parser.add_argument("--runs", type=Path, default=ROOT / "runs")
-    parser.add_argument("--basins", action="store_true", help="write basins.csv instead of GIFs")
+    parser.add_argument("--basins", action="store_true", help="write basins.csv instead of animations")
     args = parser.parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if args.basins:
