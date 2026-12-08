@@ -13,6 +13,8 @@ Writes, next to this file unless ``--out`` says otherwise:
     figures/maze_<task>.png             each task's empty scene, the background of the maps
     figures/training_<task>.png         prediction loss during training, first seed
     figures/training.json               the same losses as data, for the interactive figure of the note
+    figures/goals_<task>.png            the first easy and hard start and goal frames of each task, side by side
+    figures/goals.json                  how far each of those goals is, for the note
 """
 
 import argparse
@@ -27,7 +29,7 @@ import torch
 
 matplotlib.use("Agg")
 
-from run import BASELINE, LEVELS, REGULARIZERS, SEEDS, TASKS
+from run import BASELINE, LEVELS, REGULARIZERS, SCALE, SEEDS, TASKS
 
 from torch_world import metrics, plots
 
@@ -145,6 +147,33 @@ def latent_map_data(task, data, cells, seed):
     }
 
 
+def separation(spec, env, start, goal):
+    if hasattr(spec, "graph"):
+        index = spec.graph.states.index(tuple(int(v) for v in start[:6]))
+        moves = int(spec.graph.to_goal[index])
+        return f"{moves} move{'s' * (moves != 1)}"
+    if hasattr(env, "cells"):
+        cells = round(float(env.cells(start[None], goal[None])[0]))
+        return f"{cells} cell{'s' * (cells != 1)}"
+    return "same room" if env.room(start) == env.room(goal) else "other room"
+
+
+def goal_examples(out):
+    """The first easy and hard episode of each task as the planner sees them: start and goal frames, and how far."""
+    examples = {}
+    for task, spec in TASKS.items():
+        if task.endswith("first_person"):
+            continue
+        env, frames, examples[task] = spec.make(SCALE["tasks"], "cpu"), [], {}
+        for level in LEVELS:
+            start, goal = spec.goals(env, level, SCALE["tasks"], torch.Generator().manual_seed(1))
+            frames += [env.render(start[:1]), env.render(goal[:1])]
+            examples[task][level] = separation(spec, env, start[0], goal[0])
+        strip = torch.cat([f[0].float() / (255 if f.dtype == torch.uint8 else 1) for f in frames], -1).clamp(0, 1)
+        matplotlib.pyplot.imsave(out / f"goals_{task}.png", strip.permute(1, 2, 0).numpy())
+    (out / "goals.json").write_text(json.dumps(examples))
+
+
 def figures(summary, cells, runs, out):
     out.mkdir(exist_ok=True)
     regs = [r for r in REGULARIZERS if any(r in summary[t] for t in summary)]
@@ -216,6 +245,7 @@ def main():
     write_csv(args.out / "results.csv", result_rows(summary))
     write_csv(args.out / "seeds.csv", seed_rows(cells))
     figures(summary, cells, args.runs, args.out / "figures")
+    goal_examples(args.out / "figures")
     print((args.out / "results.csv").read_text())
 
 

@@ -17,6 +17,8 @@ A JEPA world model trained end to end, with no EMA target and no stop-gradient, 
 
 Hard goals make the planner go around walls: at least 5 cells away in the U-maze, 7 in Medium, the other room in Two-Rooms. In the puzzles the hard goal is the whole puzzle, from its own start: 10 moves on ice, 32 in Sokoban, 82 to 110 in the others. Easy goals sit 1–2 cells away, in the same room, or 2–6 moves from solving the puzzle.
 
+<RegGoals />
+
 The planner starts from the last three frames and the two actions between them, the context the models were trained with, and a puzzle goal counts in any heading: the cost is to the nearest of the goal's four views. A single first-person frame does not tell where the agent is: in the maze, 73% of the views are pixel-identical to a view from another cell. Planning from one frame toward one goal view, SIGReg reached 16% of the easy first-person maze goals; with context and any heading, 69%.
 
 <RegMatrix measure="success_hard" />
