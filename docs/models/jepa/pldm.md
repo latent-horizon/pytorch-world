@@ -1,6 +1,6 @@
 # PLDM
 
-> Sobal et al., *Learning from Reward-Free Offline Data: A Case for Planning with Latent Dynamics Models*, 2025. [Paper](https://arxiv.org/abs/2502.14819) · [Code](https://github.com/vladisai/PLDM) · [Notebook](../../examples/action/pldm.ipynb)
+> Sobal et al., *Learning from Reward-Free Offline Data: A Case for Planning with Latent Dynamics Models*, 2025. [Paper](https://arxiv.org/abs/2502.14819) · [Code](https://github.com/vladisai/PLDM) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/pldm.ipynb)
 
 PLDM learns a latent dynamics model from reward-free trajectories of any quality, then plans with it toward goal images. Each frame is encoded to one latent and normalized by a LayerNorm. A GRU whose hidden state is that latent predicts the next latent from the action, through the same LayerNorm. In training it unrolls open loop from the first frame over the whole window. There is no decoder, EMA target or stop-gradient. Collapse is prevented by VICReg's variance and covariance terms over the batch at every step, a temporal smoothness term and an inverse dynamics model that regresses each action from consecutive latents:
 
@@ -26,7 +26,7 @@ planner = CEM(horizon=20, action_dim=2, bounds=(-1, 1), objective="path")
 plan = planner(model, model.encode(obs[:, None]), model.encode(goal_images[:, None])[:, 0])
 ```
 
-`encoder` maps images `(N, C, H, W)` to latents `(N, latent_dim)`; [`PLDMEncoder`](../../api/models.md#torch_world.models.PLDMEncoder) is a small IMPALA-style CNN like the paper's. The default weights `var_coeff = 4.0`, `cov_coeff = 6.9`, `smooth_coeff = 0.75` and `idm_coeff = 1.0` are the reference's Two-Rooms ones, with the covariance normalized by $D(D-1)$ as in its code. The paper plans with MPPI over an ensemble of predictors; CEM with the `"path"` objective minimizes the same running cost. The [notebook](../../examples/action/pldm.ipynb) trains it on [`Macaw(rooms=True)`](../../guides/environments.md#macaw), the Two-Rooms task flown by a macaw and plans through the door.
+`encoder` maps images `(N, C, H, W)` to latents `(N, latent_dim)`; [`PLDMEncoder`](../../api/models.md#torch_world.models.PLDMEncoder) is a small IMPALA-style CNN like the paper's. The default weights `var_coeff = 4.0`, `cov_coeff = 6.9`, `smooth_coeff = 0.75` and `idm_coeff = 1.0` are the reference's Two-Rooms ones, with the covariance normalized by $D(D-1)$ as in its code. The paper plans with MPPI over an ensemble of predictors; CEM with the `"path"` objective minimizes the same running cost. The [notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/pldm.ipynb) trains it on [`Macaw(rooms=True)`](../../guides/environments.md#macaw), the Two-Rooms task flown by a macaw and plans through the door.
 
 ## Reference
 

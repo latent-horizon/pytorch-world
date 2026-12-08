@@ -1,6 +1,6 @@
 # DINOv2
 
-> Oquab et al., *DINOv2: Learning Robust Visual Features without Supervision*, TMLR 2024. [Paper](https://arxiv.org/abs/2304.07193) · [Code](https://github.com/facebookresearch/dinov2) · [Notebook](../../examples/vision/dinov2.ipynb)
+> Oquab et al., *DINOv2: Learning Robust Visual Features without Supervision*, TMLR 2024. [Paper](https://arxiv.org/abs/2304.07193) · [Code](https://github.com/facebookresearch/dinov2) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/vision/dinov2.ipynb)
 
 DINOv2 trains a ViT student to match an EMA teacher. Each image gives `G = 2` **global crops**, which the teacher reads, and `V` **local crops**; the student reads all of them, with part of the global crops' patches masked. A shared head maps tokens to scores over `K` prototypes, and the teacher's scores become targets after **Sinkhorn-Knopp** centering and sharpening by `teacher_temp`. Three terms make the loss:
 

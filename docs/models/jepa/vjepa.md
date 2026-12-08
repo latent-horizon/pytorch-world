@@ -2,7 +2,7 @@
 
 > Bardes et al., *Revisiting Feature Prediction for Learning Visual Representations from Video*, 2024. [Paper](https://arxiv.org/abs/2404.08471) · [Code](https://github.com/facebookresearch/jepa)
 >
-> Assran et al., *V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning*, 2025. [Paper](https://arxiv.org/abs/2506.09985) · [Code](https://github.com/facebookresearch/vjepa2) · [Notebook](../../examples/vision/vjepa.ipynb)
+> Assran et al., *V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning*, 2025. [Paper](https://arxiv.org/abs/2506.09985) · [Code](https://github.com/facebookresearch/vjepa2) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/vision/vjepa.ipynb)
 
 V-JEPA applies feature prediction to video. Masks are tubes that span time, so a target patch cannot be copied from a neighboring frame. Several masking strategies run together (short-range and long-range in the paper), and strategy `i` uses the predictor's mask token `i`. The loss is
 

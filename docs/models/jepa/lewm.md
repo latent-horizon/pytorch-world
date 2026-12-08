@@ -1,6 +1,6 @@
 # LeWM
 
-> Maes et al., *LeWorldModel: Stable End-to-End Joint-Embedding Predictive Architecture from Pixels*, 2026. [Paper](https://arxiv.org/abs/2603.19312) · [Code](https://github.com/lucas-maes/le-wm) · [Notebook](../../examples/action/lewm.ipynb)
+> Maes et al., *LeWorldModel: Stable End-to-End Joint-Embedding Predictive Architecture from Pixels*, 2026. [Paper](https://arxiv.org/abs/2603.19312) · [Code](https://github.com/lucas-maes/le-wm) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/lewm.ipynb)
 
 LeWorldModel learns its encoder and predictor jointly from raw pixels, with no frozen backbone, EMA target or stop-gradient. Each frame is encoded to one embedding (the encoder's CLS token) and projected. A causal transformer, conditioned on action embeddings through adaLN-zero, predicts the next embedding from the last `history` frames.
 

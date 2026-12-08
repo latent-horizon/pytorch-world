@@ -1,7 +1,6 @@
 // Markdown extensions that keep the pages close to plain Markdown:
 // - `::: torch_world.<path>` directives are replaced by the API reference that prepare.py renders into api.json;
-// - `:material-<name>:` and `:octicons-arrow-right-24:` icons, with an optional `{ .class }`, become inline SVG;
-// - links to `.ipynb` notebooks point at the pages prepare.py generates for them.
+// - `:material-<name>:` and `:octicons-arrow-right-24:` icons, with an optional `{ .class }`, become inline SVG.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -64,14 +63,5 @@ export function torchWorld(md: MarkdownIt) {
     }
     state.pos += match[0].length
     return true
-  })
-
-  md.core.ruler.push('tw_notebook_links', (state) => {
-    for (const block of state.tokens) {
-      for (const token of block.children ?? []) {
-        const href = token.type === 'link_open' && token.attrGet('href')
-        if (href && !/^[a-z]+:/i.test(href)) token.attrSet('href', href.replace(/\.ipynb(?=$|#)/, '.md'))
-      }
-    }
   })
 }

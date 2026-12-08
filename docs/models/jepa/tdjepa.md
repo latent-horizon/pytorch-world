@@ -1,6 +1,6 @@
 # TD-JEPA
 
-> Bagatella, Pirotta, Touati, Lazaric and Tirinzoni, *TD-JEPA: Latent-predictive Representations for Zero-Shot Reinforcement Learning*, ICLR 2026. [Paper](https://arxiv.org/abs/2510.00739) · Code: not released · [Notebook](../../examples/action/tdjepa.ipynb)
+> Bagatella, Pirotta, Touati, Lazaric and Tirinzoni, *TD-JEPA: Latent-predictive Representations for Zero-Shot Reinforcement Learning*, ICLR 2026. [Paper](https://arxiv.org/abs/2510.00739) · Code: not released · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/tdjepa.ipynb)
 
 TD-JEPA learns, from reward-free transitions, a state encoder $\phi$, a task encoder $\psi$ and a family of policies $\pi_z$, one for every task embedding $z$. Its predictor is not a one-step dynamics model. $T_\phi(\phi(s), a, z)$ predicts the discounted sum of future $\psi$ embeddings when $\pi_z$ acts from $(s, a)$: the successor features of $\psi$. That sum has a Bellman equation, so the predictor is trained by temporal-difference latent prediction against EMA target networks. A second predictor $T_\psi$ does the same with the roles of $\phi$ and $\psi$ swapped:
 
@@ -40,7 +40,7 @@ q = model.value(z, action, z_goal)        # T_phi(z, a, task) . task
 
 The defaults follow the paper's DMC-from-pixels column (Table 4): $d_\phi = 256$, $d_\psi = 50$, predictor width 1024, $\gamma = 0.98$, $\lambda = 1$, learning rate $10^{-4}$ with Adam, $p_\text{goal} = 0.5$ and a Gaussian actor with fixed std 0.2. Training tasks $z$ are uniform on the sphere of radius $\sqrt{d_\psi}$, or with probability $p_\text{goal}$ are $\psi$ of random dataset states (here the batch's next observations, shuffled). Targets and values use the mean of twin predictor heads. The pixel encoders, [`drq_encoder`](../../api/models.md), are DrQ-v2's convolutions with random shifts of up to 2 pixels, a linear head for $\phi$ and a two-layer MLP for $\psi$.
 
-The [notebook](../../examples/action/tdjepa.ipynb) trains on Two-Rooms random-action pixels for 15k steps, with no rewards. It then reaches goal images in the other room 98% of the time (random actions: 3%) and solves three unseen rewards, each inferred by one linear regression, in 89% to 100% of episodes.
+The [notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/tdjepa.ipynb) trains on Two-Rooms random-action pixels for 15k steps, with no rewards. It then reaches goal images in the other room 98% of the time (random actions: 3%) and solves three unseen rewards, each inferred by one linear regression, in 89% to 100% of episodes.
 
 Choices the paper leaves open, and deviations:
 

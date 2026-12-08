@@ -55,7 +55,7 @@ start, goal = env.tasks()  # (B, 2) each, on opposite sides of the wall
 
 ![TwoRooms](../assets/envs/two_rooms.png)
 
-PLDM's Two-Rooms: the point of `PointMass` in a square split by a wall with one door. A move into the wall stops at it. `tasks()` puts the start in one room and the goal in the other, so the way to the goal runs through the door and a planner that only moves toward the goal gets stuck at the wall: the long-horizon test of the [comparisons](../examples/comparisons/flat_vs_hierarchical.md). `collect` wanders, keeping each action with probability 0.8, so that some episodes cross the door.
+PLDM's Two-Rooms: the point of `PointMass` in a square split by a wall with one door. A move into the wall stops at it. `tasks()` puts the start in one room and the goal in the other, so the way to the goal runs through the door and a planner that only moves toward the goal gets stuck at the wall: the long-horizon test of the [comparisons](https://github.com/latent-horizon/pytorch-world/blob/main/examples/comparisons/flat_vs_hierarchical.ipynb). `collect` wanders, keeping each action with probability 0.8, so that some episodes cross the door.
 
 ```python
 from torch_world.envs import TwoRooms
@@ -69,7 +69,7 @@ start, goal = env.tasks()  # (B, 2) each, in opposite rooms
 
 ![PointMaze](../assets/envs/point_maze.png)
 
-D4RL's PointMaze seen from above: the point of `PointMass` in a grid maze, `"umaze"` (5 × 5 cells) or `"medium"` (8 × 8), or a layout of your own as rows of `#` (wall) and `O` (free). A step moves at most half a cell, and a move into a wall stops at it. `cells(a, b)` is the shortest path between two positions in cells, through the maze, and `tasks(min_cells=, max_cells=)` draws starts and goals that far apart, so short and long goals can be scored apart. Success is coming within half a cell of the goal. The [regularizers comparison](../examples/comparisons/regularizers.md) uses both mazes.
+D4RL's PointMaze seen from above: the point of `PointMass` in a grid maze, `"umaze"` (5 × 5 cells) or `"medium"` (8 × 8), or a layout of your own as rows of `#` (wall) and `O` (free). A step moves at most half a cell, and a move into a wall stops at it. `cells(a, b)` is the shortest path between two positions in cells, through the maze, and `tasks(min_cells=, max_cells=)` draws starts and goals that far apart, so short and long goals can be scored apart. Success is coming within half a cell of the goal. The [regularizers comparison](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/regularizers) uses both mazes.
 
 ```python
 from torch_world.envs import PointMaze

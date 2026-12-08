@@ -1,6 +1,6 @@
 # H-JEPA
 
-> Zhang et al., *H-JEPA: End-to-End Learning of Hierarchical World Models for Visual Planning*, 2026. [Paper](https://arxiv.org/abs/2610.06805) · [Code](https://github.com/kevinghst/H-JEPA) · [Notebook](../../examples/action/hjepa.ipynb)
+> Zhang et al., *H-JEPA: End-to-End Learning of Hierarchical World Models for Visual Planning*, 2026. [Paper](https://arxiv.org/abs/2610.06805) · [Code](https://github.com/kevinghst/H-JEPA) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/hjepa.ipynb)
 
 H-JEPA stacks JEPA world models and trains them jointly from pixels. Level 1 is a [`LeWM`](lewm.md): a ViT whose CLS token embeds each frame, and a causal transformer that predicts the next embedding from the action. Level 2 has its own encoders and predictor:
 - **States:** an MLP encodes every `stride`-th level-1 latent, $z^{(2)}_k = E^{(2)}(z^{(1)}_{k s})$.

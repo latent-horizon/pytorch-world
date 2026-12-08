@@ -1,6 +1,6 @@
 # Causal-JEPA
 
-> Nam, Le Lidec, Maes, LeCun and Balestriero, *Causal-JEPA: Learning World Models through Object-Level Latent Masking*, 2026. [Paper](https://arxiv.org/abs/2602.11389) · [Code](https://github.com/galilai-group/cjepa) · [Notebook](../../examples/action/causaljepa.ipynb)
+> Nam, Le Lidec, Maes, LeCun and Balestriero, *Causal-JEPA: Learning World Models through Object-Level Latent Masking*, 2026. [Paper](https://arxiv.org/abs/2602.11389) · [Code](https://github.com/galilai-group/cjepa) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/causaljepa.ipynb)
 
 Causal-JEPA (C-JEPA) is a world model over objects. A frozen object-centric encoder turns every frame into $N$ slots $S_t = \{s^1_t, \dots, s^N_t\}$. Each timestep becomes $N$ object tokens plus an action token (and a proprioception token when there is one). A bidirectional transformer reads the last $T_h$ steps and predicts the next ones. There is no positional encoding along the object axis, so the predictor treats objects as a set.
 

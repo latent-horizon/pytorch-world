@@ -1,6 +1,6 @@
 # LeJEPA
 
-> Balestriero & LeCun, *LeJEPA: Provable and Scalable Self-Supervised Learning Without the Heuristics*, 2025. [Paper](https://arxiv.org/abs/2511.08544) · [Code](https://github.com/galilai-group/lejepa) · [Notebook](../../examples/vision/lejepa.ipynb)
+> Balestriero & LeCun, *LeJEPA: Provable and Scalable Self-Supervised Learning Without the Heuristics*, 2025. [Paper](https://arxiv.org/abs/2511.08544) · [Code](https://github.com/galilai-group/lejepa) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/vision/lejepa.ipynb)
 
 LeJEPA has no teacher network, stop-gradient or schedule. Every view's projection predicts the mean projection of the global views, and **SIGReg** (Sketched Isotropic Gaussian Regularization) pushes the projections of every view toward an isotropic Gaussian, which rules out collapse:
 

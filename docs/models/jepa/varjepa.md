@@ -1,6 +1,6 @@
 # Variational JEPA
 
-> Huang, *VJEPA: Variational Joint Embedding Predictive Architectures as Probabilistic World Models*, 2026. [Paper](https://arxiv.org/abs/2601.14354) · [Code](https://github.com/YongchaoHuang/VJEPA) · [Notebook](../../examples/action/varjepa.ipynb)
+> Huang, *VJEPA: Variational Joint Embedding Predictive Architectures as Probabilistic World Models*, 2026. [Paper](https://arxiv.org/abs/2601.14354) · [Code](https://github.com/YongchaoHuang/VJEPA) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/varjepa.ipynb)
 
 Variational JEPA makes the JEPA predictor probabilistic: it outputs a Gaussian $p_\phi(z_{t+1} \mid z_{\le t}, a_{\le t}) = \mathcal{N}(\mu, \operatorname{diag}\sigma^2)$ over the next embedding instead of a point. Targets come from $q(z \mid x)$, a diagonal Gaussian whose mean is the embedding of an EMA target encoder and whose log-variance is a learned head on it. The loss is the negative log-likelihood of a reparameterized target sample, plus a KL toward a standard normal prior. Here the encoder and the action-conditioned causal transformer follow [LeWM](lewm.md), and SIGReg on the online embeddings guards against collapse.
 

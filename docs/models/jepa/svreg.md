@@ -1,6 +1,6 @@
 # SVReg and Slow SVReg
 
-> Ren et al., *The Content-Geometry Tradeoff in World Models: When JEPA Learns Latent Maps*, 2026. [Paper](https://arxiv.org/abs/2611.35007) · [Notebook](../../examples/comparisons/regularizers.ipynb)
+> Ren et al., *The Content-Geometry Tradeoff in World Models: When JEPA Learns Latent Maps*, 2026. [Paper](https://arxiv.org/abs/2611.35007) · [Experiment](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/regularizers)
 
 An end-to-end JEPA world model, trained without stop-gradient, needs one term that keeps its latent from collapsing. SIGReg pulls the latent toward an isotropic Gaussian and VICReg toward decorrelated coordinates; both were designed for i.i.d. views, while a world model sees correlated trajectories. **Sliced variance regularization (SVReg)** asks for less: only that the standard deviation of the latent along every random direction $u$ stay above 1,
 

@@ -1,6 +1,6 @@
 # HWM
 
-> Zhang et al., *Hierarchical Planning with Latent World Models*, 2026. [Paper](https://arxiv.org/abs/2604.03208) · [Code](https://github.com/kevinghst/HWM_PLDM) · [Notebook](../../examples/action/hwm.ipynb)
+> Zhang et al., *Hierarchical Planning with Latent World Models*, 2026. [Paper](https://arxiv.org/abs/2604.03208) · [Code](https://github.com/kevinghst/HWM_PLDM) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/hwm.ipynb)
 
 HWM plans over long horizons with two action-conditioned world models that share one latent space. The low level predicts the next latent from a primitive action. The high level predicts the latent `stride` steps later, the next *waypoint*, from a latent macro-action $l_k = A_\psi(a_{t_k:t_{k+1}-1})$ that encodes the actions in between. Here the low level is a [`LeWM`](lewm.md), so the encoder learns from pixels with SIGReg. The high level reads the low level's latents through a stop-gradient, as HWM trains it on a frozen encoder. Each level has HWM's ℓ1 teacher-forcing loss. The low level also has the ℓ1 multi-step rollout loss $\sum_j \lVert F^{(1)}(z_1, a_{1:j}) - z_{j+1} \rVert_1$:
 

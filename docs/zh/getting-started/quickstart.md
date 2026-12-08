@@ -84,5 +84,5 @@ success = ((paths[:, -1] - goals).norm(dim=-1) < 0.1).float().mean()
 
 - [核心概念](concepts.md)：两个基类与形状约定。
 - [模型](../models/index.md)：所有模型、它们预测什么以及如何调用。
-- [LeWM notebook](../examples/action/lewm.ipynb)：本页内容，附带图表、探针与结果。
+- [LeWM notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/lewm.ipynb)：本页内容，附带图表、探针与结果。
 - [指南](../guides/index.md)：接入你自己的模型、环境、数据集或规划器。

@@ -1,6 +1,6 @@
 # Benchmark results
 
-Models and planners compared on one task, with one dataset and one protocol. Each table comes from an executed notebook in [`examples/comparisons`](../examples/comparisons/main_benchmark.ipynb); rerun a notebook to reproduce its table.
+Models and planners compared on one task, with one dataset and one protocol. Each table comes from an executed notebook in [`examples/comparisons`](https://github.com/latent-horizon/pytorch-world/blob/main/examples/comparisons/main_benchmark.ipynb); rerun a notebook to reproduce its table.
 
 ## Protocol
 
@@ -11,7 +11,7 @@ Models and planners compared on one task, with one dataset and one protocol. Eac
 
 ## Main benchmark
 
-[comparisons/main_benchmark](../examples/comparisons/main_benchmark.ipynb): LeWM, PLDM, DINO-WM (frozen DINOv2), V-JEPA 2-AC (frozen V-JEPA 2.1) and TD-MPC2 (hindsight goals), each with its own recipe and planner.
+[comparisons/main_benchmark](https://github.com/latent-horizon/pytorch-world/blob/main/examples/comparisons/main_benchmark.ipynb): LeWM, PLDM, DINO-WM (frozen DINOv2), V-JEPA 2-AC (frozen V-JEPA 2.1) and TD-MPC2 (hindsight goals), each with its own recipe and planner.
 
 | model | encoder | same room | other room | training | planning, ms / step |
 |---|---|---|---|---|---|
@@ -28,7 +28,7 @@ Models and planners compared on one task, with one dataset and one protocol. Eac
 
 ## Frozen vs end-to-end encoders
 
-[comparisons/frozen_vs_end_to_end](../examples/comparisons/frozen_vs_end_to_end.ipynb): frozen DINOv2 and V-JEPA 2.1 encoders under DINO-WM's predictor, a frozen LeJEPA encoder pre-trained on the frames and an end-to-end LeWM, with training time and trained parameters.
+[comparisons/frozen_vs_end_to_end](https://github.com/latent-horizon/pytorch-world/blob/main/examples/comparisons/frozen_vs_end_to_end.ipynb): frozen DINOv2 and V-JEPA 2.1 encoders under DINO-WM's predictor, a frozen LeJEPA encoder pre-trained on the frames and an end-to-end LeWM, with training time and trained parameters.
 
 | encoder | predictor | same room | other room | trained / total parameters | training | planning, ms / step |
 |---|---|---|---|---|---|---|
@@ -45,22 +45,22 @@ Each model's own notebook, with the goal on the other side of the wall, reached 
 
 | model | planner | success | random actions |
 |---|---|---|---|
-| [PLDM](../examples/action/pldm.ipynb) | CEM, 20 steps, path cost | **100% [89, 100]** | 28% |
-| [H-JEPA](../examples/action/hjepa.ipynb) | hierarchical, gradient | **97% [84, 99]** (flat: 91%) | 22% |
-| [HWM](../examples/action/hwm.ipynb) | hierarchical CEM | 22% [11, 39] (flat: 72%) | 16% |
-| [Flow-JEPA](../examples/action/flowjepa.ipynb) | CEM on sampled futures | 66% [48, 80] | 12% |
-| [Variational JEPA](../examples/action/varjepa.ipynb) | CEM on the mean | 47% [31, 64] (on samples: 12%) | 3% |
-| [LpWM](../examples/action/lpwm.ipynb) | CEM, 5 steps | 38% [23, 55] | 9% |
-| [TD-JEPA](../examples/action/tdjepa.ipynb) | none: zero-shot policy π_z, z = ψ(goal) (64 tasks) | **98% [92, 100]** | 3% |
-| [AdaJEPA](../examples/action/adajepa.ipynb) | CEM, 10 steps, one adaptation step per replan (32 tasks, 32×32) | 69% [51, 82] (frozen: 44%) | 9% |
-| [DreamerV3](../examples/action/dreamerv3.ipynb) | actor trained on hindsight goals (32 tasks) | 41% [26, 58] (CEM on the model state: 16%) | 3% |
-| [CF-JEPA](../examples/action/cfjepa.ipynb) | CEM on the controllable part (64 tasks, 3 drifting discs) | 16% [9, 26] (LeWM: 44%) | 5% |
+| [PLDM](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/pldm.ipynb) | CEM, 20 steps, path cost | **100% [89, 100]** | 28% |
+| [H-JEPA](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/hjepa.ipynb) | hierarchical, gradient | **97% [84, 99]** (flat: 91%) | 22% |
+| [HWM](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/hwm.ipynb) | hierarchical CEM | 22% [11, 39] (flat: 72%) | 16% |
+| [Flow-JEPA](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/flowjepa.ipynb) | CEM on sampled futures | 66% [48, 80] | 12% |
+| [Variational JEPA](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/varjepa.ipynb) | CEM on the mean | 47% [31, 64] (on samples: 12%) | 3% |
+| [LpWM](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/lpwm.ipynb) | CEM, 5 steps | 38% [23, 55] | 9% |
+| [TD-JEPA](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/tdjepa.ipynb) | none: zero-shot policy π_z, z = ψ(goal) (64 tasks) | **98% [92, 100]** | 3% |
+| [AdaJEPA](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/adajepa.ipynb) | CEM, 10 steps, one adaptation step per replan (32 tasks, 32×32) | 69% [51, 82] (frozen: 44%) | 9% |
+| [DreamerV3](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/dreamerv3.ipynb) | actor trained on hindsight goals (32 tasks) | 41% [26, 58] (CEM on the model state: 16%) | 3% |
+| [CF-JEPA](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/cfjepa.ipynb) | CEM on the controllable part (64 tasks, 3 drifting discs) | 16% [9, 26] (LeWM: 44%) | 5% |
 
 The settings differ from notebook to notebook (data windows, frameskip, horizon), so this table shows what each model does with its own recipe, not a controlled comparison; the comparisons below are.
 
 ## Planners
 
-[comparisons/planners](../examples/comparisons/planners.ipynb): CEM, MPPI and GRASP on one LeWM at horizons 3, 8 and 16, on the same-room tasks with 40 steps, with planning time per step.
+[comparisons/planners](https://github.com/latent-horizon/pytorch-world/blob/main/examples/comparisons/planners.ipynb): CEM, MPPI and GRASP on one LeWM at horizons 3, 8 and 16, on the same-room tasks with 40 steps, with planning time per step.
 
 | planner | horizon 3 | horizon 8 | horizon 16 | ms / step (horizon 8) |
 |---|---|---|---|---|
@@ -72,7 +72,7 @@ MPPI, which weights every sample by its cost instead of keeping a top set, beats
 
 ## Flat vs hierarchical
 
-[comparisons/flat_vs_hierarchical](../examples/comparisons/flat_vs_hierarchical.ipynb): LeWM with flat CEM against HWM and H-JEPA planned top-down, on short and long tasks.
+[comparisons/flat_vs_hierarchical](https://github.com/latent-horizon/pytorch-world/blob/main/examples/comparisons/flat_vs_hierarchical.ipynb): LeWM with flat CEM against HWM and H-JEPA planned top-down, on short and long tasks.
 
 | model | planner | same room | other room | ms / step |
 |---|---|---|---|---|
@@ -101,7 +101,7 @@ Shrinking the high horizon gave the largest single gain (+14 to +16 points, cutt
 
 ## Deterministic vs stochastic
 
-[comparisons/deterministic_vs_stochastic](../examples/comparisons/deterministic_vs_stochastic.ipynb): LeWM, a point forecast, against Flow-JEPA (flow matching over the next 8 embeddings) and Variational JEPA (a Gaussian over the next embedding), with the same encoder and predictor size, 10 epochs each, planned with the same CEM (8 steps, path cost); and the calibration of their 8-step predictions on 1024 held-out windows, 32 futures each, errors in units of each model's embedding spread.
+[comparisons/deterministic_vs_stochastic](https://github.com/latent-horizon/pytorch-world/blob/main/examples/comparisons/deterministic_vs_stochastic.ipynb): LeWM, a point forecast, against Flow-JEPA (flow matching over the next 8 embeddings) and Variational JEPA (a Gaussian over the next embedding), with the same encoder and predictor size, 10 epochs each, planned with the same CEM (8 steps, path cost); and the calibration of their 8-step predictions on 1024 held-out windows, 32 futures each, errors in units of each model's embedding spread.
 
 | model | planner | same room | other room | ms / step | RMSE | spread / skill | 90% interval covers | CRPS |
 |---|---|---|---|---|---|---|---|---|
@@ -115,7 +115,7 @@ Shrinking the high horizon gave the largest single gain (+14 to +16 points, cutt
 
 ## Robustness
 
-[comparisons/robustness](../examples/comparisons/robustness.ipynb): the main benchmark's five models, recipes and planners, trained on clean Two-Rooms frames and evaluated with three drifting colored discs in every image (distractors) or with the floor tinted green, a color absent from training (background shift). Starts and goals are the same under every condition; the drop is 1 − success / clean success.
+[comparisons/robustness](https://github.com/latent-horizon/pytorch-world/blob/main/examples/comparisons/robustness.ipynb): the main benchmark's five models, recipes and planners, trained on clean Two-Rooms frames and evaluated with three drifting colored discs in every image (distractors) or with the floor tinted green, a color absent from training (background shift). Starts and goals are the same under every condition; the drop is 1 − success / clean success.
 
 | model | same room: clean | distractors | background | other room: clean | distractors | background |
 |---|---|---|---|---|---|---|
@@ -130,7 +130,7 @@ Shrinking the high horizon gave the largest single gain (+14 to +16 points, cutt
 
 ## Representation vs planning
 
-[comparisons/representation_vs_planning](../examples/comparisons/representation_vs_planning.ipynb): the five main-benchmark models and three cheap JEPAs (LpWM, Variational JEPA, Flow-JEPA), each measured on held-out frames (probes, RankMe, LiDAR, prediction error, and how well its planning cost follows the geodesic distance), then planned with the main benchmark's protocol (64 tasks pooled). Rank correlation of each measure with success, with exact permutation p-values over the 8! orderings:
+[comparisons/representation_vs_planning](https://github.com/latent-horizon/pytorch-world/blob/main/examples/comparisons/representation_vs_planning.ipynb): the five main-benchmark models and three cheap JEPAs (LpWM, Variational JEPA, Flow-JEPA), each measured on held-out frames (probes, RankMe, LiDAR, prediction error, and how well its planning cost follows the geodesic distance), then planned with the main benchmark's protocol (64 tasks pooled). Rank correlation of each measure with success, with exact permutation p-values over the 8! orderings:
 
 | measure | Spearman ρ | p | Kendall τ | p |
 |---|---|---|---|---|

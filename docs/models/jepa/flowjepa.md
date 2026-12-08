@@ -1,6 +1,6 @@
 # Flow-JEPA
 
-> Huo, Luo and Song, *Flow-JEPA: Robust Latent Dynamics for JEPA World Models via Flow Matching*, 2026. [Paper](https://arxiv.org/abs/2608.29029) · [Code](https://github.com/HuoYanchen/Flow-JEPA) · [Notebook](../../examples/action/flowjepa.ipynb)
+> Huo, Luo and Song, *Flow-JEPA: Robust Latent Dynamics for JEPA World Models via Flow Matching*, 2026. [Paper](https://arxiv.org/abs/2608.29029) · [Code](https://github.com/HuoYanchen/Flow-JEPA) · [Notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/action/flowjepa.ipynb)
 
 Flow-JEPA keeps LeWM's encoder and SIGReg, and replaces its one-step predictor with a conditional flow-matching model of the whole future. From the current embedding $z_t$ and $h$ actions, a transformer predicts the velocity that transports Gaussian source latents $Z_0$ to the future embeddings $Z = [z_{t+1}, \dots, z_{t+h}]$, all at once. The flow time conditions every block through adaLN-zero, and future step $i$ sees only the actions up to $a_{t+i-1}$. Each draw of $Z_0$ gives a different imagined future.
 
