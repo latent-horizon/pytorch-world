@@ -5,13 +5,6 @@ prev: false
 next: false
 ---
 
-<script setup>
-import holes from '../../experiments/minigolf/figures/holes.png'
-import dogleg from '../../experiments/minigolf/figures/play_dogleg_sigreg.gif'
-import spiral from '../../experiments/minigolf/figures/play_spiral_sigreg.gif'
-import straight from '../../experiments/minigolf/figures/play_straight_sigreg.gif'
-</script>
-
 <div class="tw-post">
 
 <span class="tw-post__meta">December 2026 · <a href="https://github.com/latent-horizon/pytorch-world/tree/main/experiments/minigolf">code and data</a></span>
@@ -24,7 +17,7 @@ We trained a JEPA world model on random shots, gave it a picture of the ball in 
 
 One action `(dx, dy)` is one shot: its direction and, by its length, its power. The ball rolls with friction and bounces off rails and round posts. Slopes pull it downhill and sand brakes it hard. A ball that stops in water goes back to where it was played. It drops in the cup only if it arrives slowly. Each step simulates the whole shot, so the model sees the ball at rest, one frame per shot.
 
-<figure class="tw-chart"><img :src="holes" alt="The 13 holes, easiest first" /><figcaption>The 13 holes at the 64-pixel resolution the models see, easiest first, left to right.</figcaption></figure>
+<GolfFigure name="holes" alt="The 13 holes, easiest first">The 13 holes at the 64-pixel resolution the models see, easiest first, left to right.</GolfFigure>
 
 The holes come in three tiers, ranked by how often random shots hole out. Easy holes allow 4 shots, medium 6 and hard 8.
 
@@ -70,11 +63,11 @@ The misses are near misses. On the straight lane SIGReg's closest approach avera
 
 Each replay pairs the real game with what the model sees at the same moment. The background of the right panel is the model's goal cost: the latent distance between a frame with the ball resting at that spot and the goal image, darker meaning closer. The dots are where the model imagines the candidate shots of CEM's last iteration end up, the white ring is where it imagines the chosen shot ends, and the green cross is where the ball really stopped. A JEPA has no decoder, so imagined positions are read from its predicted latents by a linear probe, fit on its own predictions of held-out random shots.
 
-<figure class="tw-replay"><img :src="straight" alt="SIGReg on the straight lane, beside the model's view" /><figcaption>Straight lane, SIGReg. The imagined landings cluster on the cup and the cost map is darkest around it, yet the real ball rolls past: the model plans the right place with the wrong speed.</figcaption></figure>
+<GolfFigure name="play_straight_sigreg" alt="SIGReg on the straight lane, beside the model's view" replay>Straight lane, SIGReg. The imagined landings cluster on the cup and the cost map is darkest around it, yet the real ball rolls past: the model plans the right place with the wrong speed.</GolfFigure>
 
 The goal is not misplaced. For 85% of the 78 trained models (13 holes × 2 regularizers × 3 seeds), the bottom of the cost map lies within the cup's radius, and how far it misses does not track the success rate (Spearman ρ 0.14). What fails on the open lanes is the dynamics: whether a shot drops or rolls past depends on a speed threshold the frames before and after the shot barely show.
 
-<figure class="tw-replay"><img :src="dogleg" alt="SIGReg on the dogleg, beside the model's view" /><figcaption>Dogleg, SIGReg. Some imagined landings sit inside the corner rail: the model imagines shots that cut through the wall toward the cup. Here the real shots still find their way around the corner and finish the hole.</figcaption></figure>
+<GolfFigure name="play_dogleg_sigreg" alt="SIGReg on the dogleg, beside the model's view" replay>Dogleg, SIGReg. Some imagined landings sit inside the corner rail: the model imagines shots that cut through the wall toward the cup. Here the real shots still find their way around the corner and finish the hole.</GolfFigure>
 
 ## The spiral: a learned model does better than true dynamics
 
@@ -82,7 +75,7 @@ The spiral is the one hole where a straight-line goal is a trap. The cup sits in
 
 Yet the same SIGReg model, planning with its own learned dynamics, has a 92% success rate on the spiral, and Slow SVReg 85%. We do not have a full explanation. On spiral, the model's one-shot predictions rank shots from the tee unlike their real outcomes: the Spearman ρ between predicted and true latent cost is 0.55 over 864 shots, against 0.90 on zigzag and 0.83 on the straight lane (seed 0). The model's imagined outcomes depart most from reality on the one hole where that helps, so its success there likely comes through prediction error. It is not evidence that the model plans around obstacles: as on the dogleg, its imagined landings do not respect the rails.
 
-<figure class="tw-replay"><img :src="spiral" alt="SIGReg on the spiral, beside the model's view" /><figcaption>Spiral, SIGReg. The cost map is dark at the centre and bright at the edges; with true dynamics it leads the planner into the dead-end column left of the tee. The model's own imagined landings lead it around the outside instead.</figcaption></figure>
+<GolfFigure name="play_spiral_sigreg" alt="SIGReg on the spiral, beside the model's view" replay>Spiral, SIGReg. The cost map is dark at the centre and bright at the edges; with true dynamics it leads the planner into the dead-end column left of the tee. The model's own imagined landings lead it around the outside instead.</GolfFigure>
 
 ## What the probes say
 
