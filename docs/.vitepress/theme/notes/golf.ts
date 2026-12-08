@@ -21,10 +21,7 @@ export const TIERS: [string, string][] = [
 ]
 
 export const METHODS: [string, string][] = [
-  ['random', 'Random'],
-  ['sim_line', 'Sim · line'],
-  ['sim_path', 'Sim · path'],
-  ['sim_latent', 'Sim · SIGReg cost'],
+  ['random', 'Random shots'],
   ['sigreg', 'SIGReg'],
   ['slow_svreg', 'Slow SVReg']
 ]
@@ -43,9 +40,6 @@ export const percent = (value: number) => `${Math.round(value * 100)}%`
 
 export const COLORS: Record<string, string> = {
   random: 'var(--vp-c-text-3)',
-  sim_line: 'var(--tw-series-4)',
-  sim_path: 'var(--tw-series-3)',
-  sim_latent: 'color-mix(in srgb, var(--tw-series-1) 40%, var(--vp-c-bg))',
   sigreg: 'var(--tw-series-1)',
   slow_svreg: 'var(--tw-series-2)'
 }

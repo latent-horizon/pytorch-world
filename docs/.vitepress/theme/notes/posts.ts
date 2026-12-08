@@ -5,7 +5,7 @@ export const POSTS = [
   {
     slug: 'minigolf',
     date: 'December 2026',
-    title: 'Mini-golf from pixels: a JEPA sinks the hard holes and lips out on the easy ones',
+    title: 'A world model learns mini-golf from random shots, and finds the easy holes hardest',
     summary:
       'A JEPA trained on random shots reaches an 80% success rate on 13 holes, 97% on the hard ones, with a view of what it sees as it plans. It loses the easy ones by hitting too hard.',
     image: golfHoles,

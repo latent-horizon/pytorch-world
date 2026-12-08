@@ -14,7 +14,7 @@ Can a JEPA world model trained on random shots hole out on the 13 [mini-golf hol
 ```bash
 python run.py grid --workers 4          # every cell; resumes
 python aggregate.py                     # results.csv, seeds.csv, tiers.csv, figures/holes.png
-python replay.py                        # figures/play_<hole>_<method>.gif: the game beside the model's view
+python replay.py                        # figures/play_<hole>_<method>.webp: the game beside the model's view
 python replay.py --basins               # basins.csv: how far the bottom of each model's cost map lies from the cup
 python run.py grid --smoke              # a tiny run that checks the pipeline
 ```

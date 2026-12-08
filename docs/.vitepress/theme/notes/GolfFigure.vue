@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const FIGURES = import.meta.glob('../../../../experiments/minigolf/figures/*.{png,gif}', {
+const FIGURES = import.meta.glob('../../../../experiments/minigolf/figures/*.{png,webp}', {
   eager: true,
   import: 'default'
 }) as Record<string, string>

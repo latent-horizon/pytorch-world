@@ -9,9 +9,9 @@ next: false
 
 <span class="tw-post__meta">December 2026 · <a href="https://github.com/latent-horizon/pytorch-world/tree/main/experiments/minigolf">code and data</a></span>
 
-# Mini-golf from pixels: a JEPA sinks the hard holes and lips out on the easy ones
+# A world model learns mini-golf from random shots, and finds the easy holes hardest
 
-We trained a JEPA world model on random shots, gave it a picture of the ball in the cup, and let CEM plan its shots on our 13 [mini-golf holes](../environments/index.md#mini-golf). It plays well. With SIGReg its success rate, the share of trials that hole out within the shot budget, is 80% across the 13 holes, against 14% for random shots and 91% for the same planner using the true simulator. On the hard holes, which random shots rarely solve, it is 97%. It struggles where a beginner would not: on short open lanes it reaches the cup too fast and lips out.
+We trained a JEPA world model on random shots, gave it a picture of the ball in the cup, and let CEM plan its shots on our 13 [mini-golf holes](../environments/index.md#mini-golf). It plays well. With SIGReg its success rate, the share of trials that hole out within the shot budget, is 80% across the 13 holes, against 14% for random shots. On the hard holes, which random shots rarely solve, it is 97%. It struggles where a beginner would not: on short open lanes it reaches the cup too fast and lips out.
 
 ## The game
 
@@ -31,29 +31,21 @@ The holes come in three tiers, ranked by how often random shots hole out. Easy h
 
 For each hole we trained `RegJEPA` on 8,192 sequences of 9 uniformly random shots, each from a random resting position. The model has a ViT encoder at 64 × 64 pixels, a 128-dimensional latent and a history of 3 frames, and was trained for 5 epochs, about 9 minutes on one GB10. We used the two regularizers that did best in the [regularizer comparison](regularizers.md): SIGReg (best on easy goals) and Slow SVReg (best on hard goals), with 3 seeds each.
 
-The planner is CEM, 2 shots ahead with 512 samples and 8 iterations, replanning after every shot from the last three frames. Its cost is the latent distance to the image of the ball in the cup. Every trial starts on the tee, with 32 trials per hole and seed.
-
-Three baselines plan with the true simulator instead of a model, using the same CEM. They differ only in what they score:
-
-| baseline | scores |
-|---|---|
-| Sim · line | straight-line distance from the ball to the cup |
-| Sim · path | path length to the cup around rails and water |
-| Sim · SIGReg cost | the trained SIGReg model's latent distance to the goal image, so the true dynamics are paired with the model's goal cost |
+The planner is CEM, 2 shots ahead with 512 samples and 8 iterations, replanning after every shot from the last three frames. Its cost is the latent distance to the image of the ball in the cup. Every trial starts on the tee, with 32 trials per hole and seed. The baseline plays uniformly random shots.
 
 ## Success rate
 
-A trial succeeds when the ball drops in the cup within the hole's shot budget. The success rate is the share of trials that succeed, from the tee, over every trial of every seed: 96 trials per hole for each method (32 for random shots), and 384 to 480 per tier.
+A trial succeeds when the ball drops in the cup within the hole's shot budget. The success rate is the share of trials that succeed, from the tee, over every trial of every seed: 96 trials per hole for each model (32 for random shots), and 384 to 480 per tier for each model.
 
 <GolfSuccess />
 
 <GolfMatrix measure="holed" />
 
-SIGReg holes every trial of maze, zigzag and bunkers, 99% of posts, 98% of dogleg and 95% of sand. On the hard tier it matches the simulator planner that knows the course (97% against 98%). Slow SVReg is as good on average (77%) but less reliable: some seeds fail outright. On sand its three seeds hole 0%, 19% and 78% of trials, and on bunkers 100%, 0% and 97%.
+SIGReg holes every trial of maze, zigzag and bunkers, 99% of posts, 98% of dogleg and 95% of sand. On the hard tier its success rate is 97%, against 9% for random shots. Slow SVReg is as good on average (77%) but less reliable: some seeds fail outright. On sand its three seeds hole 0%, 19% and 78% of trials, and on bunkers 100%, 0% and 97%.
 
 ## Easy holes are the hard ones
 
-For the models the tiers run backwards. SIGReg's success rate is 51% on easy holes and 97% on hard ones. The simulator planner with the path cost runs the same way, from 83% to 98%, so part of this is the budget: easy holes allow 4 shots, hard ones 8. The rest is speed. On an open lane nothing slows the ball but friction, so a shot must be strong enough to reach the cup and weak enough to drop in it. In a walled course the rails absorb speed on every bounce.
+For the models the tiers run backwards. SIGReg's success rate is 51% on easy holes and 97% on hard ones. Part of this may be the budget: easy holes allow 4 shots, hard ones 8. The rest is speed. On an open lane nothing slows the ball but friction, so a shot must be strong enough to reach the cup and weak enough to drop in it. In a walled course the rails absorb speed on every bounce.
 
 <GolfMatrix measure="closest" />
 
@@ -69,13 +61,13 @@ The goal is not misplaced. For 85% of the 78 trained models (13 holes × 2 regul
 
 <GolfFigure name="play_dogleg_sigreg" alt="SIGReg on the dogleg, beside the model's view" replay>Dogleg, SIGReg. Some imagined landings sit inside the corner rail: the model imagines shots that cut through the wall toward the cup. Here the real shots still find their way around the corner and finish the hole.</GolfFigure>
 
-## The spiral: a learned model does better than true dynamics
+## The spiral
 
-The spiral is the one hole where a straight-line goal is a trap. The cup sits in the centre, and the column left of the tee is a dead end that brings the ball closer in a straight line. The line-cost simulator planner goes in and never comes out: 0% holed, with the closest approach equal to the tee's distance. Planning with the true dynamics and the SIGReg model's latent cost fails the same way, also 0%. That cost is not a straight-line cost everywhere: on zigzag, where the line cost holes 15%, it holes 98%.
+The spiral is the one hole where heading straight for the cup is a trap. The cup sits in the centre, and the column left of the tee is a dead end that brings the ball closer in a straight line. SIGReg's success rate there is 92% and Slow SVReg's 85%, against 9% for random shots.
 
-Yet the same SIGReg model, planning with its own learned dynamics, has a 92% success rate on the spiral, and Slow SVReg 85%. We do not have a full explanation. On spiral, the model's one-shot predictions rank shots from the tee unlike their real outcomes: the Spearman ρ between predicted and true latent cost is 0.55 over 864 shots, against 0.90 on zigzag and 0.83 on the straight lane (seed 0). The model's imagined outcomes depart most from reality on the one hole where that helps, so its success there likely comes through prediction error. It is not evidence that the model plans around obstacles: as on the dogleg, its imagined landings do not respect the rails.
+The model's goal cost is dark at the centre and bright at the edges, much like a straight-line distance, which points into the dead end. The route seems to come from the model's imagined shots instead. On the spiral they agree with real outcomes less than on any other hole we checked: the Spearman ρ between the cost of a shot's predicted and real outcome is 0.55 over 864 shots from the tee, against 0.90 on zigzag and 0.83 on the straight lane (seed 0). As on the dogleg, its imagined landings do not respect the rails, so the success here is not evidence that the model plans around obstacles.
 
-<GolfFigure name="play_spiral_sigreg" alt="SIGReg on the spiral, beside the model's view" replay>Spiral, SIGReg. The cost map is dark at the centre and bright at the edges; with true dynamics it leads the planner into the dead-end column left of the tee. The model's own imagined landings lead it around the outside instead.</GolfFigure>
+<GolfFigure name="play_spiral_sigreg" alt="SIGReg on the spiral, beside the model's view" replay>Spiral, SIGReg. The cost map is dark at the centre and bright at the edges, like a straight-line distance; the imagined landings of the chosen shots lead the ball around the outside and into the centre.</GolfFigure>
 
 ## What the probes say
 
@@ -85,9 +77,9 @@ A linear probe reads where the ball comes to rest from the model's prediction of
 
 ## Summary
 
-- A JEPA world model trained only on random shots plays mini-golf from pixels. SIGReg's success rate is 80% across 13 holes (random shots: 14%), and 97% on the hard tier, level with a planner that has the true simulator and path cost.
+- A JEPA world model trained only on random shots plays mini-golf from pixels. SIGReg's success rate is 80% across 13 holes and 97% on the hard tier, against 14% and 9% for random shots.
 - The hard part is speed control on open lanes, not routing or the goal. SIGReg's success rate is 51% on easy holes, though part of the gap is their 4-shot budget against 8 on hard holes, and the bottom of its cost map sits on the cup for 85% of models.
-- With the true dynamics, the model's latent cost is a straight-line cost on the spiral (0% holed). The model holes 92% there anyway, likely through prediction error, so this does not show that it plans around obstacles.
+- On the spiral the goal cost looks like a straight-line distance, yet the model holes 92% of trials; its imagined shots cross rails, so this does not show that it plans around obstacles.
 - Slow SVReg matches SIGReg on average but is less reliable across seeds, failing whole seeds on sand and bunkers.
 
 </div>
