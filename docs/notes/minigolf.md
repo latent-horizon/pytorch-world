@@ -87,13 +87,13 @@ On the easy holes the ensemble planning one shot ahead is best, 91% and 100%, bu
 
 ## Inside the planner
 
-Each replay pairs the real game with what the model sees at the same moment. The background of the right panel is the model's goal cost: the latent distance between a frame with the ball resting at that spot and the goal image. It glows where the model rates the ball close to the goal, with faint lines of equal cost. The amber cloud is where the model imagines the candidate shots of CEM's last iteration end up, the amber ring is where it imagines the chosen shot ends, the white cross is where the ball really stopped, and the white ring is the cup. A JEPA has no decoder, so imagined positions are read from its predicted latents by a linear probe, fit on its own predictions of held-out random shots.
+Each replay shows three panels at the same moment: the real game, what the model sees, and the shot it plays. The background of the middle panel is the model's goal cost: the latent distance between a frame with the ball resting at that spot and the goal image. It glows where the model rates the ball close to the goal, with faint lines of equal cost. The amber cloud is where the model imagines the candidate shots of CEM's last iteration end up, the amber ring is where it imagines the chosen shot ends, the white cross is where the ball really stopped, and the white ring is the cup. A JEPA has no decoder, so imagined positions are read from its predicted latents by a linear probe, fit on its own predictions of held-out random shots. The right panel is the action itself, a shot `(dx, dy)`: direction from the centre and power by distance, the outer ring being full power. Its amber dots are the candidate shots of CEM's last iteration, and the arrow is the shot played, also drawn from the ball on the game panel.
 
-<GolfFigure name="play_straight_sigreg" alt="SIGReg on the straight lane, beside the model's view" replay>Straight lane, SIGReg, planning 2 shots ahead. The imagined landings cluster on the cup and the cost map glows around it, yet in this trial the ball ends near the cup without dropping in 4 shots.</GolfFigure>
+<GolfFigure name="play_straight_sigreg" alt="SIGReg on the straight lane, beside the model's view and its shot" replay>Straight lane, SIGReg, planning 2 shots ahead. The first shot is aimed backwards at 91% power, a bank shot off the rail behind the tee, and the model imagines it ending at the cup. The imagined landings cluster on the cup and the cost map glows around it, yet in this trial the ball ends near the cup without dropping in 4 shots.</GolfFigure>
 
 The goal is not misplaced. For 85% of the 78 trained models (13 holes × 2 regularizers × 3 seeds), the bottom of the cost map lies within the cup's radius, and how far it misses does not track the success rate (Spearman ρ 0.14). What fails on the open lanes is the plan two shots deep, as the planner changes above show.
 
-<GolfFigure name="play_dogleg_sigreg" alt="SIGReg on the dogleg, beside the model's view" replay>Dogleg, SIGReg. Some imagined landings sit inside the corner rail: the model imagines shots that cut through the wall toward the cup. Here the real shots still find their way around the corner and finish the hole.</GolfFigure>
+<GolfFigure name="play_dogleg_sigreg" alt="SIGReg on the dogleg, beside the model's view and its shot" replay>Dogleg, SIGReg. The candidate shots still spread over half the dial when CEM stops, so the shot played is an average of quite different ones. Some imagined landings sit inside the corner rail: the model imagines shots that cut through the wall toward the cup. Here the real shots still find their way around the corner and finish the hole.</GolfFigure>
 
 ## The spiral
 
@@ -101,7 +101,7 @@ The spiral is the one hole where heading straight for the cup is a trap. The cup
 
 The model's goal cost is low at the centre and high at the edges, much like a straight-line distance, which points into the dead end. The route seems to come from the model's imagined shots instead. On the spiral they agree with real outcomes less than on any other hole we checked: the Spearman ρ between the cost of a shot's predicted and real outcome is 0.55 over 864 shots from the tee, against 0.90 on zigzag and 0.83 on the straight lane (seed 0). As on the dogleg, its imagined landings do not respect the rails, so the success here is not evidence that the model plans around obstacles.
 
-<GolfFigure name="play_spiral_sigreg" alt="SIGReg on the spiral, beside the model's view" replay>Spiral, SIGReg. The cost map glows at the centre and fades toward the edges, like a straight-line distance; the imagined landings of the chosen shots lead the ball around the outside and into the centre.</GolfFigure>
+<GolfFigure name="play_spiral_sigreg" alt="SIGReg on the spiral, beside the model's view and its shot" replay>Spiral, SIGReg. The cost map glows at the centre and fades toward the edges, like a straight-line distance; the imagined landings of the chosen shots lead the ball around the outside and into the centre.</GolfFigure>
 
 ## What the probes say
 

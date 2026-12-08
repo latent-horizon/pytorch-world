@@ -10,6 +10,10 @@ Left, the real game: each shot the planner chose, with the ball rolling. Right, 
 - the amber ring is where it imagines the chosen shot ends, and the white cross, after the shot, is where the ball
   really stopped.
 
+Third, the shot itself, the action ``(dx, dy)``: a dial of every shot the planner could play, direction from the
+centre and power by distance (the outer ring is full power). Amber dots are the candidate shots of CEM's last iteration
+and the arrow is the one it plays, also drawn from the ball on the game panel while the shot is aimed and rolling.
+
 A JEPA has no decoder, so imagined positions are read from predicted latents by a linear probe, fit on the model's
 own predictions of held-out random shots. Writes ``figures/play_<hole>_<method>.webp`` (animated WebP, drawn at
 twice its display size for sharp screens).
@@ -24,17 +28,18 @@ import math
 from pathlib import Path
 
 import torch
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 from run import HOLES, MODELS, PLANNER, SEEDS, build, data, in_context, make
 
 from torch_world import evaluation
 from torch_world.planning import CEM
 
 ROOT = Path(__file__).parent
-PANEL, PAD, GAP, CAPTION, RADIUS = 340, 14, 12, 34, 10
+PANEL, PAD, GAP, CAPTION, RADIUS, SHOT = 340, 14, 12, 34, 10, 150
 OUT, SUPER = 2, 2
 S = OUT * SUPER
 BACKGROUND, WALL, INK, MUTED = (15, 17, 21), (38, 42, 50), (226, 230, 236), (128, 135, 148)
+CARD, GUIDE = (24, 27, 33), (60, 66, 78)
 RAMP = ((22, 26, 33), (28, 62, 78), (52, 128, 138), (150, 228, 205))
 AMBER, WHITE, GREEN = (255, 186, 84), (255, 255, 255), (120, 220, 150)
 ROLL_FRAMES = 36
@@ -155,17 +160,39 @@ def origins(width):
     return (PAD * S, PAD * S), (PAD * S + width + GAP * S, PAD * S)
 
 
+def shot_dial(width, height):
+    """Centre and radius of the shot panel's dial, in drawing pixels, beside two panels ``width`` x ``height``."""
+    left = PAD * S + 2 * (width + GAP * S)
+    radius = min(SHOT * S, height) / 2 - 12 * S
+    return left + SHOT * S / 2, PAD * S + height / 2, radius
+
+
+def effective(actions):
+    """Shots ``(..., 2)`` as the simulator plays them: clipped to ``[-1, 1]``, power capped at 1."""
+    a = actions.clamp(-1, 1)
+    n = a.norm(dim=-1, keepdim=True)
+    return a * n.clamp(max=1) / n.clamp_min(1e-9)
+
+
 def backdrop(game, view):
     """The frame without marks: both panels with rounded corners and their captions, at ``S`` times the point size."""
     w, h = game.size
-    frame = Image.new("RGB", (2 * w + (2 * PAD + GAP) * S, h + (PAD + CAPTION) * S), BACKGROUND)
+    frame = Image.new("RGB", (2 * w + (SHOT + 2 * PAD + 2 * GAP) * S, h + (PAD + CAPTION) * S), BACKGROUND)
     mask = Image.new("L", (w, h), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, h - 1), RADIUS * S, fill=255)
     (gx, gy), (vx, vy) = origins(w)
     frame.paste(game, (gx, gy), mask)
     frame.paste(view, (vx, vy), mask)
     draw = ImageDraw.Draw(frame)
+    sx = vx + w + GAP * S
+    draw.rounded_rectangle((sx, gy, sx + SHOT * S - 1, gy + h - 1), RADIUS * S, fill=CARD)
+    cx, cy, r = shot_dial(w, h)
+    for k in (0.5, 1.0):
+        ring(draw, cx, cy, r * k, GUIDE, S if k < 1 else 1.5 * S)
+    draw.line((cx - r, cy, cx + r, cy), fill=GUIDE, width=S)
+    draw.line((cx, cy - r, cx, cy + r), fill=GUIDE, width=S)
     y = gy + h + 10 * S
+    draw.text((sx + 2 * S, y), "the shot", fill=MUTED, font=font(13 * S))
     draw.text((gx + 2 * S, y), "the game", fill=MUTED, font=font(13 * S))
     draw.text((vx + 2 * S, y), "what the model sees", fill=MUTED, font=font(13 * S))
     bar_right, bar_width = vx + w - 2 * S, 64 * S
@@ -189,11 +216,44 @@ def status(env, frame, text, color=MUTED):
     draw.text((gx + w - 2 * S - width, gy + h + 10 * S), text, fill=color, font=font(13 * S))
 
 
-def marks(env, frame, trail, origin=None, candidates=None, chosen=None, landed=None):
-    """Draws the trail on both panels and, on the model panel, the cup, the plan from ``origin`` and the landing."""
+def arrow(draw, x0, y0, x1, y1, color, width):
+    draw.line((x0, y0, x1, y1), fill=color, width=round(width))
+    angle, size = math.atan2(y1 - y0, x1 - x0), 4 * width
+    tip = [(x1 + size * math.cos(angle + a), y1 + size * math.sin(angle + a)) for a in (2.6, -2.6)]
+    draw.polygon([(x1, y1), *tip], fill=color)
+
+
+def marks(env, frame, trail, origin=None, candidates=None, chosen=None, landed=None, options=None, shot=None):
+    """Draws the trail on both panels; on the model panel the cup, the plan from ``origin`` and the landing; on the
+    shot panel the candidate shots ``options`` ``(N, 2)`` and the chosen ``shot`` ``(2,)``, which the game panel also
+    shows as an aim arrow from the ball, as long as its power."""
     overlay = Image.new("RGBA", frame.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    (gx, gy), (vx, vy) = origins(extent(env)[0])
+    w, h = extent(env)
+    (gx, gy), (vx, vy) = origins(w)
+    dx0, dy0, r = shot_dial(w, h)
+    if options is not None:
+        for ax, ay in effective(options).tolist():
+            disc(draw, dx0 + ax * r, dy0 + ay * r, 1.6 * S, (*AMBER, 90))
+    if shot is not None:
+        ax, ay = effective(shot).tolist()
+        power = math.hypot(ax, ay)
+        arrow(draw, dx0, dy0, dx0 + ax * r, dy0 + ay * r, (*AMBER, 255), 2 * S)
+        text = f"power {power:.0%}"
+        width = draw.textlength(text, font=font(13 * S))
+        draw.text((dx0 + SHOT * S / 2 - 2 * S - width, gy + h + 10 * S), text, fill=(*INK, 255), font=font(13 * S))
+        if origin is not None and landed is None:
+            aim = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+            ox, oy = to_pixel(env, origin)
+            reach = 0.18 * PANEL * S
+            arrow(
+                ImageDraw.Draw(aim), ox + gx, oy + gy, ox + gx + ax * reach, oy + gy + ay * reach, (*AMBER, 255), 2 * S
+            )
+            inside = Image.new("L", frame.size, 0)
+            ImageDraw.Draw(inside).rounded_rectangle((gx, gy, gx + w - 1, gy + h - 1), RADIUS * S, fill=255)
+            aim.putalpha(ImageChops.multiply(aim.getchannel("A"), inside))
+            overlay = Image.alpha_composite(overlay, aim)
+            draw = ImageDraw.Draw(overlay)
     points = [to_pixel(env, xy) for xy in trail]
     for dx, dy in ((gx, gy), (vx, vy)):
         if len(points) > 1:
@@ -259,13 +319,14 @@ def replay(hole, method, runs, device):
             mine = torch.cat([actions[:1, : context - 1], shot[:, None], actions[:1, context:]], 1)
             chosen = probe(recorder.model.rollout(out[:1, :context], mine)[:, context])[0].cpu()
             candidates = probe(out[:, context]).cpu()
+            options = actions[:, context - 1].float().cpu()
         start = env.state.clone()
         origin = start[0, :2].cpu()
         label = f"{hole} · shot {shot_number} of {budget}"
-        plan = {"trail": played, "origin": origin, "chosen": chosen}
-        frames.append(frame(start, label, trail=played, candidates=candidates))
+        plan = {"trail": played, "origin": origin, "chosen": chosen, "shot": shot[0].float().cpu()}
+        frames.append(frame(start, label, trail=played, candidates=candidates, options=options))
         durations.append(800)
-        frames.append(frame(start, label, **plan, candidates=candidates))
+        frames.append(frame(start, label, **plan, candidates=candidates, options=options))
         durations.append(1000)
         end, path = env.simulate(start, shot, path=True)
         steps = path[:, 0].cpu()
