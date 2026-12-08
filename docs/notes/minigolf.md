@@ -9,7 +9,7 @@ next: false
 
 <span class="tw-post__meta">December 2026 · <a href="https://github.com/latent-horizon/pytorch-world/tree/main/experiments/minigolf">code and data</a></span>
 
-# A world model learns mini-golf from random shots, and finds the easy holes hardest
+# A world model learns mini-golf from random shots, and misses the easy holes by planning too far ahead
 
 We trained a JEPA world model on random shots, gave it a picture of the ball in the cup, and let CEM plan its shots on our 13 [mini-golf holes](../environments/index.md#mini-golf). It plays well. With SIGReg its success rate, the share of trials that hole out within the shot budget, is 80% across the 13 holes, against 14% for random shots. On the hard holes, which random shots rarely solve, it is 97%. It struggles where a beginner would not, on short open lanes. Those losses come mostly from the planner looking two shots ahead: planning one shot at a time lifts its easy-hole success rate from 51% to 72%.
 
