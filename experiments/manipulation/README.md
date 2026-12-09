@@ -15,10 +15,11 @@ What does a world model trained on robot manipulation data get right, and does i
 ```bash
 python run.py prepare                   # cache the RoboDojo episodes (needs XPOLICYLAB set to an XPolicyLab checkout)
 python run.py grid --workers 2          # every cell; resumes
-python aggregate.py                     # results.csv
+python aggregate.py                     # results.csv, figures/held_out.png
+python replay.py                        # figures/play_<task>_pixels.webp and .gif, demo_robodojo
 python run.py grid --smoke              # a tiny run that checks the pipeline
 ```
 
-RoboCasa runs in its own environment, so run its grid with that environment's Python: `run.py grid --tasks open-drawer`.
+RoboCasa runs in its own environment, so run its grid and replay with that environment's Python: `run.py grid --tasks open-drawer`, `replay.py --tasks open-drawer`.
 
 `results.csv` has one row per (task, method). For the models it holds, on held-out windows, the prediction skill over copying the first frame forward, how much the prediction worsens with another window's actions, and how often and how highly the model ranks the true action sequence among 64; each with a 95% bootstrap interval. For closed loops it holds the success rate with a 95% Wilson interval. `runs/`, with each cell's `metrics.json` and weights, stays out of the repository.
