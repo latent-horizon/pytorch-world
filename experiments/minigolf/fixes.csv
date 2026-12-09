@@ -1,0 +1,313 @@
+hole,method,seed,variant,holed,lipouts_per_trial,overshoot_share,trials
+valley,sigreg,0,discount 0.5,0.25,0.9688,0.0,32
+valley,sigreg,0,ensemble,0.9375,0.125,0.0,32
+valley,sigreg,0,"ensemble, pessimistic",0.9688,0.0938,0.0,32
+valley,sigreg,0,"ensemble, horizon 1",0.9688,0.0312,0.0,32
+valley,sigreg,1,discount 0.5,0.25,0.5312,0.0,32
+valley,sigreg,1,ensemble,0.9375,0.0312,0.0,32
+valley,sigreg,1,"ensemble, pessimistic",0.9375,0.1562,0.0,32
+valley,sigreg,1,"ensemble, horizon 1",1.0,0.0625,,32
+valley,sigreg,2,discount 0.5,0.9688,0.1875,0.0,32
+valley,sigreg,2,ensemble,1.0,0.25,,32
+valley,sigreg,2,"ensemble, pessimistic",1.0,0.0625,,32
+valley,sigreg,2,"ensemble, horizon 1",0.9688,0.0312,0.0,32
+straight,sigreg,0,discount 0.5,0.875,0.0312,0.25,32
+straight,sigreg,0,ensemble,0.5938,0.125,0.3846,32
+straight,sigreg,0,"ensemble, pessimistic",0.3125,0.0625,0.1364,32
+straight,sigreg,0,"ensemble, horizon 1",0.9688,0.0625,1.0,32
+straight,sigreg,1,discount 0.5,0.7188,0.1875,0.7778,32
+straight,sigreg,1,ensemble,0.5625,0.0625,0.2857,32
+straight,sigreg,1,"ensemble, pessimistic",0.2188,0.0625,0.16,32
+straight,sigreg,1,"ensemble, horizon 1",1.0,0.0312,,32
+straight,sigreg,2,discount 0.5,0.4375,0.2812,0.0556,32
+straight,sigreg,2,ensemble,0.5312,0.0625,0.6,32
+straight,sigreg,2,"ensemble, pessimistic",0.4062,0.0625,0.1579,32
+straight,sigreg,2,"ensemble, horizon 1",1.0,0.0,,32
+uphill,sigreg,0,discount 0.5,0.375,0.2812,0.25,32
+uphill,sigreg,0,ensemble,0.8125,0.1562,0.0,32
+uphill,sigreg,0,"ensemble, pessimistic",0.8438,0.25,0.2,32
+uphill,sigreg,0,"ensemble, horizon 1",0.8125,0.0312,0.3333,32
+uphill,sigreg,1,discount 0.5,0.625,0.0312,0.1667,32
+uphill,sigreg,1,ensemble,0.75,0.0625,0.5,32
+uphill,sigreg,1,"ensemble, pessimistic",0.7812,0.3125,0.4286,32
+uphill,sigreg,1,"ensemble, horizon 1",0.7188,0.0625,0.1111,32
+uphill,sigreg,2,discount 0.5,0.6562,0.0938,0.4545,32
+uphill,sigreg,2,ensemble,0.5312,0.625,0.2,32
+uphill,sigreg,2,"ensemble, pessimistic",0.875,0.2188,0.25,32
+uphill,sigreg,2,"ensemble, horizon 1",0.7188,0.0312,0.1111,32
+water,sigreg,0,discount 0.5,0.3438,0.0,0.5238,32
+water,sigreg,0,ensemble,0.3125,0.1875,0.4091,32
+water,sigreg,0,"ensemble, pessimistic",0.375,0.3438,0.2,32
+water,sigreg,0,"ensemble, horizon 1",0.9375,0.0938,1.0,32
+water,sigreg,1,discount 0.5,0.5625,0.2188,0.1429,32
+water,sigreg,1,ensemble,0.3438,0.125,0.4762,32
+water,sigreg,1,"ensemble, pessimistic",0.5,0.2188,0.125,32
+water,sigreg,1,"ensemble, horizon 1",0.9375,0.0312,0.5,32
+water,sigreg,2,discount 0.5,1.0,0.0,,32
+water,sigreg,2,ensemble,0.2188,0.1562,0.16,32
+water,sigreg,2,"ensemble, pessimistic",0.4375,0.1562,0.3333,32
+water,sigreg,2,"ensemble, horizon 1",0.875,0.0938,1.0,32
+posts,sigreg,0,discount 0.5,1.0,0.4375,,32
+posts,sigreg,0,ensemble,1.0,0.125,,32
+posts,sigreg,0,"ensemble, pessimistic",1.0,0.3125,,32
+posts,sigreg,0,"ensemble, horizon 1",1.0,0.0,,32
+posts,sigreg,1,discount 0.5,1.0,0.0625,,32
+posts,sigreg,1,ensemble,1.0,0.1875,,32
+posts,sigreg,1,"ensemble, pessimistic",1.0,0.1875,,32
+posts,sigreg,1,"ensemble, horizon 1",1.0,0.0,,32
+posts,sigreg,2,discount 0.5,0.9062,0.1875,0.0,32
+posts,sigreg,2,ensemble,1.0,0.3125,,32
+posts,sigreg,2,"ensemble, pessimistic",1.0,0.0625,,32
+posts,sigreg,2,"ensemble, horizon 1",1.0,0.0,,32
+island,sigreg,0,discount 0.5,0.9375,0.125,0.0,32
+island,sigreg,0,ensemble,0.6562,0.4688,0.1818,32
+island,sigreg,0,"ensemble, pessimistic",0.625,0.1562,0.4167,32
+island,sigreg,0,"ensemble, horizon 1",0.0,6.0,0.0,32
+island,sigreg,1,discount 0.5,0.125,0.2188,0.25,32
+island,sigreg,1,ensemble,0.4688,0.4375,0.3529,32
+island,sigreg,1,"ensemble, pessimistic",0.5312,0.3125,0.2,32
+island,sigreg,1,"ensemble, horizon 1",0.0,6.0,0.0,32
+island,sigreg,2,discount 0.5,0.8125,0.2188,0.6667,32
+island,sigreg,2,ensemble,0.6875,0.3125,0.1,32
+island,sigreg,2,"ensemble, pessimistic",0.7812,0.125,0.4286,32
+island,sigreg,2,"ensemble, horizon 1",0.0,6.0,0.0,32
+pinball,sigreg,0,discount 0.5,1.0,0.0312,,32
+pinball,sigreg,0,ensemble,0.9062,0.0312,0.0,32
+pinball,sigreg,0,"ensemble, pessimistic",0.9688,0.0312,1.0,32
+pinball,sigreg,0,"ensemble, horizon 1",1.0,0.0,,32
+pinball,sigreg,1,discount 0.5,1.0,0.0938,,32
+pinball,sigreg,1,ensemble,0.9375,0.0312,0.0,32
+pinball,sigreg,1,"ensemble, pessimistic",0.9062,0.0312,0.0,32
+pinball,sigreg,1,"ensemble, horizon 1",1.0,0.0625,,32
+pinball,sigreg,2,discount 0.5,0.7812,0.2188,0.1429,32
+pinball,sigreg,2,ensemble,0.9375,0.1875,0.0,32
+pinball,sigreg,2,"ensemble, pessimistic",0.9062,0.0625,0.0,32
+pinball,sigreg,2,"ensemble, horizon 1",1.0,0.125,,32
+dogleg,sigreg,0,discount 0.5,0.9688,0.0,1.0,32
+dogleg,sigreg,0,ensemble,1.0,0.125,,32
+dogleg,sigreg,0,"ensemble, pessimistic",1.0,0.1875,,32
+dogleg,sigreg,0,"ensemble, horizon 1",1.0,0.0312,,32
+dogleg,sigreg,1,discount 0.5,0.875,0.625,0.25,32
+dogleg,sigreg,1,ensemble,1.0,0.1875,,32
+dogleg,sigreg,1,"ensemble, pessimistic",1.0,0.2812,,32
+dogleg,sigreg,1,"ensemble, horizon 1",1.0,0.0312,,32
+dogleg,sigreg,2,discount 0.5,1.0,0.1562,,32
+dogleg,sigreg,2,ensemble,1.0,0.1562,,32
+dogleg,sigreg,2,"ensemble, pessimistic",0.9688,0.0625,1.0,32
+dogleg,sigreg,2,"ensemble, horizon 1",1.0,0.0938,,32
+sand,sigreg,0,discount 0.5,1.0,0.125,,32
+sand,sigreg,0,ensemble,0.9688,0.0625,0.0,32
+sand,sigreg,0,"ensemble, pessimistic",0.9688,0.0312,0.0,32
+sand,sigreg,0,"ensemble, horizon 1",1.0,0.0,,32
+sand,sigreg,1,discount 0.5,1.0,0.0625,,32
+sand,sigreg,1,ensemble,1.0,0.0312,,32
+sand,sigreg,1,"ensemble, pessimistic",1.0,0.0312,,32
+sand,sigreg,1,"ensemble, horizon 1",1.0,0.0,,32
+sand,sigreg,2,discount 0.5,0.9375,0.0312,0.0,32
+sand,sigreg,2,ensemble,1.0,0.0938,,32
+sand,sigreg,2,"ensemble, pessimistic",0.9688,0.1562,0.0,32
+sand,sigreg,2,"ensemble, horizon 1",1.0,0.0,,32
+maze,sigreg,0,discount 0.5,1.0,0.0,,32
+maze,sigreg,0,ensemble,1.0,0.0625,,32
+maze,sigreg,0,"ensemble, pessimistic",1.0,0.0312,,32
+maze,sigreg,0,"ensemble, horizon 1",1.0,0.0,,32
+maze,sigreg,1,discount 0.5,1.0,0.0938,,32
+maze,sigreg,1,ensemble,0.9688,0.0,0.0,32
+maze,sigreg,1,"ensemble, pessimistic",1.0,0.0312,,32
+maze,sigreg,1,"ensemble, horizon 1",1.0,0.0,,32
+maze,sigreg,2,discount 0.5,0.9688,0.0,0.0,32
+maze,sigreg,2,ensemble,0.9688,0.0,1.0,32
+maze,sigreg,2,"ensemble, pessimistic",1.0,0.0625,,32
+maze,sigreg,2,"ensemble, horizon 1",1.0,0.0,,32
+zigzag,sigreg,0,discount 0.5,1.0,0.0,,32
+zigzag,sigreg,0,ensemble,1.0,0.0312,,32
+zigzag,sigreg,0,"ensemble, pessimistic",1.0,0.0,,32
+zigzag,sigreg,0,"ensemble, horizon 1",0.875,0.0625,0.0,32
+zigzag,sigreg,1,discount 0.5,0.9688,0.0,0.0,32
+zigzag,sigreg,1,ensemble,1.0,0.0,,32
+zigzag,sigreg,1,"ensemble, pessimistic",1.0,0.0312,,32
+zigzag,sigreg,1,"ensemble, horizon 1",0.75,0.0,0.125,32
+zigzag,sigreg,2,discount 0.5,1.0,0.0,,32
+zigzag,sigreg,2,ensemble,1.0,0.0,,32
+zigzag,sigreg,2,"ensemble, pessimistic",1.0,0.0,,32
+zigzag,sigreg,2,"ensemble, horizon 1",0.8125,0.0,0.5,32
+spiral,sigreg,0,discount 0.5,0.6875,0.625,0.5,32
+spiral,sigreg,0,ensemble,1.0,0.0938,,32
+spiral,sigreg,0,"ensemble, pessimistic",0.9375,0.125,0.0,32
+spiral,sigreg,0,"ensemble, horizon 1",0.6875,0.1875,0.6,32
+spiral,sigreg,1,discount 0.5,0.875,0.1562,0.5,32
+spiral,sigreg,1,ensemble,1.0,0.0312,,32
+spiral,sigreg,1,"ensemble, pessimistic",0.9062,0.1562,0.6667,32
+spiral,sigreg,1,"ensemble, horizon 1",0.5938,0.125,0.4615,32
+spiral,sigreg,2,discount 0.5,0.625,1.0,0.4167,32
+spiral,sigreg,2,ensemble,1.0,0.0,,32
+spiral,sigreg,2,"ensemble, pessimistic",0.8438,0.1562,0.4,32
+spiral,sigreg,2,"ensemble, horizon 1",0.7188,0.1562,0.6667,32
+bunkers,sigreg,0,discount 0.5,1.0,0.0,,32
+bunkers,sigreg,0,ensemble,1.0,0.0,,32
+bunkers,sigreg,0,"ensemble, pessimistic",0.875,0.0,0.0,32
+bunkers,sigreg,0,"ensemble, horizon 1",1.0,0.0,,32
+bunkers,sigreg,1,discount 0.5,1.0,0.0,,32
+bunkers,sigreg,1,ensemble,1.0,0.0,,32
+bunkers,sigreg,1,"ensemble, pessimistic",0.9375,0.0,0.0,32
+bunkers,sigreg,1,"ensemble, horizon 1",1.0,0.0,,32
+bunkers,sigreg,2,discount 0.5,1.0,0.0,,32
+bunkers,sigreg,2,ensemble,1.0,0.0,,32
+bunkers,sigreg,2,"ensemble, pessimistic",0.9062,0.0,0.0,32
+bunkers,sigreg,2,"ensemble, horizon 1",1.0,0.0,,32
+valley,slow_svreg,0,discount 0.5,1.0,0.0,,32
+valley,slow_svreg,0,ensemble,1.0,0.0,,32
+valley,slow_svreg,0,"ensemble, pessimistic",1.0,0.0,,32
+valley,slow_svreg,0,"ensemble, horizon 1",1.0,0.0,,32
+valley,slow_svreg,1,discount 0.5,1.0,0.0,,32
+valley,slow_svreg,1,ensemble,1.0,0.0,,32
+valley,slow_svreg,1,"ensemble, pessimistic",1.0,0.0,,32
+valley,slow_svreg,1,"ensemble, horizon 1",1.0,0.0,,32
+valley,slow_svreg,2,discount 0.5,1.0,0.0,,32
+valley,slow_svreg,2,ensemble,1.0,0.0,,32
+valley,slow_svreg,2,"ensemble, pessimistic",1.0,0.0,,32
+valley,slow_svreg,2,"ensemble, horizon 1",1.0,0.0,,32
+straight,slow_svreg,0,discount 0.5,0.875,0.25,0.0,32
+straight,slow_svreg,0,ensemble,0.875,0.4688,0.25,32
+straight,slow_svreg,0,"ensemble, pessimistic",0.9375,0.0625,0.5,32
+straight,slow_svreg,0,"ensemble, horizon 1",1.0,0.0,,32
+straight,slow_svreg,1,discount 0.5,0.3125,1.4062,0.1364,32
+straight,slow_svreg,1,ensemble,0.875,0.375,0.75,32
+straight,slow_svreg,1,"ensemble, pessimistic",0.8125,0.0938,0.5,32
+straight,slow_svreg,1,"ensemble, horizon 1",1.0,0.0,,32
+straight,slow_svreg,2,discount 0.5,0.75,0.625,0.125,32
+straight,slow_svreg,2,ensemble,0.7188,0.5312,0.2222,32
+straight,slow_svreg,2,"ensemble, pessimistic",0.8438,0.0312,0.4,32
+straight,slow_svreg,2,"ensemble, horizon 1",1.0,0.0,,32
+uphill,slow_svreg,0,discount 0.5,0.375,0.25,0.05,32
+uphill,slow_svreg,0,ensemble,0.625,0.1562,0.0833,32
+uphill,slow_svreg,0,"ensemble, pessimistic",0.7188,0.25,0.2222,32
+uphill,slow_svreg,0,"ensemble, horizon 1",1.0,0.0,,32
+uphill,slow_svreg,1,discount 0.5,0.6875,1.0312,0.6,32
+uphill,slow_svreg,1,ensemble,0.6875,0.2188,0.1,32
+uphill,slow_svreg,1,"ensemble, pessimistic",0.625,0.375,0.3333,32
+uphill,slow_svreg,1,"ensemble, horizon 1",1.0,0.0,,32
+uphill,slow_svreg,2,discount 0.5,1.0,0.1875,,32
+uphill,slow_svreg,2,ensemble,0.5625,0.1875,0.2143,32
+uphill,slow_svreg,2,"ensemble, pessimistic",0.7188,0.25,0.2222,32
+uphill,slow_svreg,2,"ensemble, horizon 1",1.0,0.0,,32
+water,slow_svreg,0,discount 0.5,0.6562,0.5938,0.1818,32
+water,slow_svreg,0,ensemble,0.9688,0.0,0.0,32
+water,slow_svreg,0,"ensemble, pessimistic",0.3438,0.25,0.2381,32
+water,slow_svreg,0,"ensemble, horizon 1",1.0,0.0312,,32
+water,slow_svreg,1,discount 0.5,0.875,0.0,0.0,32
+water,slow_svreg,1,ensemble,0.9375,0.0,0.0,32
+water,slow_svreg,1,"ensemble, pessimistic",0.2188,0.375,0.12,32
+water,slow_svreg,1,"ensemble, horizon 1",1.0,0.0,,32
+water,slow_svreg,2,discount 0.5,1.0,0.0,,32
+water,slow_svreg,2,ensemble,0.9688,0.0,1.0,32
+water,slow_svreg,2,"ensemble, pessimistic",0.3438,0.3125,0.1905,32
+water,slow_svreg,2,"ensemble, horizon 1",1.0,0.0,,32
+posts,slow_svreg,0,discount 0.5,0.9062,0.9375,0.3333,32
+posts,slow_svreg,0,ensemble,0.9688,0.0625,0.0,32
+posts,slow_svreg,0,"ensemble, pessimistic",0.9062,0.4375,0.6667,32
+posts,slow_svreg,0,"ensemble, horizon 1",1.0,0.0,,32
+posts,slow_svreg,1,discount 0.5,1.0,0.0312,,32
+posts,slow_svreg,1,ensemble,0.9375,0.0938,0.0,32
+posts,slow_svreg,1,"ensemble, pessimistic",0.9688,0.3438,0.0,32
+posts,slow_svreg,1,"ensemble, horizon 1",1.0,0.0,,32
+posts,slow_svreg,2,discount 0.5,1.0,0.0,,32
+posts,slow_svreg,2,ensemble,1.0,0.0938,,32
+posts,slow_svreg,2,"ensemble, pessimistic",0.9062,0.4688,0.3333,32
+posts,slow_svreg,2,"ensemble, horizon 1",1.0,0.0,,32
+island,slow_svreg,0,discount 0.5,0.0312,0.125,0.1613,32
+island,slow_svreg,0,ensemble,0.75,0.0938,0.25,32
+island,slow_svreg,0,"ensemble, pessimistic",0.1562,0.2188,0.5185,32
+island,slow_svreg,0,"ensemble, horizon 1",0.7812,0.0,0.0,32
+island,slow_svreg,1,discount 0.5,0.9062,0.0312,0.0,32
+island,slow_svreg,1,ensemble,0.6875,0.0625,0.2,32
+island,slow_svreg,1,"ensemble, pessimistic",0.1562,0.0938,0.3704,32
+island,slow_svreg,1,"ensemble, horizon 1",0.8125,0.0,0.0,32
+island,slow_svreg,2,discount 0.5,0.1875,0.3125,0.3846,32
+island,slow_svreg,2,ensemble,0.75,0.1562,0.375,32
+island,slow_svreg,2,"ensemble, pessimistic",0.2188,0.125,0.4,32
+island,slow_svreg,2,"ensemble, horizon 1",0.9688,0.0,0.0,32
+pinball,slow_svreg,0,discount 0.5,0.8125,0.0625,0.1667,32
+pinball,slow_svreg,0,ensemble,0.7812,0.0625,0.2857,32
+pinball,slow_svreg,0,"ensemble, pessimistic",0.875,0.125,0.25,32
+pinball,slow_svreg,0,"ensemble, horizon 1",0.75,0.0625,0.125,32
+pinball,slow_svreg,1,discount 0.5,0.8438,0.2188,0.2,32
+pinball,slow_svreg,1,ensemble,0.7188,0.125,0.4444,32
+pinball,slow_svreg,1,"ensemble, pessimistic",0.9375,0.1562,0.5,32
+pinball,slow_svreg,1,"ensemble, horizon 1",0.8438,0.0938,0.2,32
+pinball,slow_svreg,2,discount 0.5,0.75,0.125,0.25,32
+pinball,slow_svreg,2,ensemble,0.9375,0.1562,0.0,32
+pinball,slow_svreg,2,"ensemble, pessimistic",0.8125,0.1875,0.3333,32
+pinball,slow_svreg,2,"ensemble, horizon 1",0.7188,0.0312,0.2222,32
+dogleg,slow_svreg,0,discount 0.5,1.0,0.2188,,32
+dogleg,slow_svreg,0,ensemble,1.0,0.5938,,32
+dogleg,slow_svreg,0,"ensemble, pessimistic",0.9062,0.5312,1.0,32
+dogleg,slow_svreg,0,"ensemble, horizon 1",1.0,0.4062,,32
+dogleg,slow_svreg,1,discount 0.5,1.0,0.125,,32
+dogleg,slow_svreg,1,ensemble,1.0,0.5938,,32
+dogleg,slow_svreg,1,"ensemble, pessimistic",0.9375,0.6875,1.0,32
+dogleg,slow_svreg,1,"ensemble, horizon 1",1.0,0.4375,,32
+dogleg,slow_svreg,2,discount 0.5,0.9062,0.4375,0.0,32
+dogleg,slow_svreg,2,ensemble,1.0,0.4375,,32
+dogleg,slow_svreg,2,"ensemble, pessimistic",0.9375,0.625,0.5,32
+dogleg,slow_svreg,2,"ensemble, horizon 1",1.0,0.375,,32
+sand,slow_svreg,0,discount 0.5,0.0,2.0625,0.4062,32
+sand,slow_svreg,0,ensemble,0.5312,2.4062,0.7333,32
+sand,slow_svreg,0,"ensemble, pessimistic",0.2812,2.4375,0.5217,32
+sand,slow_svreg,0,"ensemble, horizon 1",0.0,2.0,1.0,32
+sand,slow_svreg,1,discount 0.5,0.1562,1.8125,0.5926,32
+sand,slow_svreg,1,ensemble,0.5625,2.4688,0.9286,32
+sand,slow_svreg,1,"ensemble, pessimistic",0.3125,2.875,0.4091,32
+sand,slow_svreg,1,"ensemble, horizon 1",0.0,2.0,1.0,32
+sand,slow_svreg,2,discount 0.5,0.4375,0.5625,1.0,32
+sand,slow_svreg,2,ensemble,0.5312,2.6562,1.0,32
+sand,slow_svreg,2,"ensemble, pessimistic",0.1875,3.125,0.7692,32
+sand,slow_svreg,2,"ensemble, horizon 1",0.0,2.0,1.0,32
+maze,slow_svreg,0,discount 0.5,1.0,0.1562,,32
+maze,slow_svreg,0,ensemble,1.0,0.0,,32
+maze,slow_svreg,0,"ensemble, pessimistic",1.0,0.125,,32
+maze,slow_svreg,0,"ensemble, horizon 1",1.0,0.0,,32
+maze,slow_svreg,1,discount 0.5,1.0,0.0,,32
+maze,slow_svreg,1,ensemble,1.0,0.0,,32
+maze,slow_svreg,1,"ensemble, pessimistic",1.0,0.25,,32
+maze,slow_svreg,1,"ensemble, horizon 1",1.0,0.0,,32
+maze,slow_svreg,2,discount 0.5,0.75,0.0,0.375,32
+maze,slow_svreg,2,ensemble,1.0,0.0,,32
+maze,slow_svreg,2,"ensemble, pessimistic",1.0,0.0312,,32
+maze,slow_svreg,2,"ensemble, horizon 1",1.0,0.0,,32
+zigzag,slow_svreg,0,discount 0.5,1.0,0.2188,,32
+zigzag,slow_svreg,0,ensemble,1.0,0.0625,,32
+zigzag,slow_svreg,0,"ensemble, pessimistic",1.0,0.0,,32
+zigzag,slow_svreg,0,"ensemble, horizon 1",1.0,0.0938,,32
+zigzag,slow_svreg,1,discount 0.5,1.0,0.0312,,32
+zigzag,slow_svreg,1,ensemble,1.0,0.0,,32
+zigzag,slow_svreg,1,"ensemble, pessimistic",1.0,0.0,,32
+zigzag,slow_svreg,1,"ensemble, horizon 1",1.0,0.0938,,32
+zigzag,slow_svreg,2,discount 0.5,0.9688,0.0625,0.0,32
+zigzag,slow_svreg,2,ensemble,1.0,0.0625,,32
+zigzag,slow_svreg,2,"ensemble, pessimistic",1.0,0.0,,32
+zigzag,slow_svreg,2,"ensemble, horizon 1",1.0,0.0625,,32
+spiral,slow_svreg,0,discount 0.5,0.625,0.0312,0.0,32
+spiral,slow_svreg,0,ensemble,0.9375,0.125,0.0,32
+spiral,slow_svreg,0,"ensemble, pessimistic",0.7812,0.1562,0.0,32
+spiral,slow_svreg,0,"ensemble, horizon 1",0.9062,0.0625,0.3333,32
+spiral,slow_svreg,1,discount 0.5,1.0,0.1875,,32
+spiral,slow_svreg,1,ensemble,0.9375,0.1562,0.0,32
+spiral,slow_svreg,1,"ensemble, pessimistic",0.6562,0.25,0.0,32
+spiral,slow_svreg,1,"ensemble, horizon 1",1.0,0.0312,,32
+spiral,slow_svreg,2,discount 0.5,1.0,0.0,,32
+spiral,slow_svreg,2,ensemble,0.9688,0.0312,0.0,32
+spiral,slow_svreg,2,"ensemble, pessimistic",0.8125,0.125,0.0,32
+spiral,slow_svreg,2,"ensemble, horizon 1",0.9375,0.0938,0.0,32
+bunkers,slow_svreg,0,discount 0.5,1.0,0.0,,32
+bunkers,slow_svreg,0,ensemble,1.0,0.0,,32
+bunkers,slow_svreg,0,"ensemble, pessimistic",1.0,0.0,,32
+bunkers,slow_svreg,0,"ensemble, horizon 1",1.0,0.0,,32
+bunkers,slow_svreg,1,discount 0.5,0.0,0.0,0.0,32
+bunkers,slow_svreg,1,ensemble,1.0,0.0,,32
+bunkers,slow_svreg,1,"ensemble, pessimistic",1.0,0.0,,32
+bunkers,slow_svreg,1,"ensemble, horizon 1",1.0,0.0,,32
+bunkers,slow_svreg,2,discount 0.5,1.0,0.0,,32
+bunkers,slow_svreg,2,ensemble,1.0,0.0,,32
+bunkers,slow_svreg,2,"ensemble, pessimistic",1.0,0.0,,32
+bunkers,slow_svreg,2,"ensemble, horizon 1",1.0,0.0,,32

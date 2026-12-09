@@ -6,6 +6,8 @@
 
 ::: torch_world.envs.Macaw
 
+::: torch_world.envs.MiniGolf
+
 ::: torch_world.envs.robot_cube.RobotCube
 
 ::: torch_world.envs.run_policy
@@ -17,7 +19,7 @@
 
 ::: torch_world.envs.list_envs
 
-`CATEGORIES` maps each built-in category to its title, in display order: `"puzzles"` (Planning puzzles), `"control"` (Control), `"navigation"` (Navigation and locomotion), `"manipulation"` (Manipulation). Each `EnvSpec.category` holds one of these names; `list_envs(category="control")` selects that group.
+`CATEGORIES` maps each built-in category to its title, in display order: `"puzzles"` (Planning puzzles), `"games"` (Games), `"control"` (Control), `"navigation"` (Navigation and locomotion), `"manipulation"` (Manipulation). Each `EnvSpec.category` holds one of these names; `list_envs(category="control")` selects that group.
 
 ::: torch_world.envs.make
 
@@ -68,7 +70,7 @@ creates an environment owned and closed by the runner. Use `get_spec(world)` or
 
 ## Rendering quality
 
-All 40 built-in recipes accept `quality="low" | "medium" | "high"` (default `high`).
+All 53 built-in recipes accept `quality="low" | "medium" | "high"` (default `high`).
 `size` overrides RGB model resolution; `render_size` overrides presentation resolution.
 `render_frame()` and `render_goal_frame()` return batched camera/presentation frames independently
 of the policy observation. `render_settings` exposes effective resolutions for saved experiments.

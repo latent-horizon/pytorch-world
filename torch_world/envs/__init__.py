@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from torch_world.envs.benchmark import BenchmarkEnv, Transition
 from torch_world.envs.catalog import CATEGORIES, register_builtins
 from torch_world.envs.macaw import Macaw
+from torch_world.envs.minigolf import MiniGolf
 from torch_world.envs.physics_scenes import Scene
 from torch_world.envs.point_mass import PointMass
 from torch_world.envs.point_maze import PointMaze
@@ -35,6 +36,19 @@ if TYPE_CHECKING:
         MazeExpert,
         MazeHard,
         MazeMedium,
+        MiniGolfBunkers,
+        MiniGolfDogleg,
+        MiniGolfIsland,
+        MiniGolfMaze,
+        MiniGolfPinball,
+        MiniGolfPosts,
+        MiniGolfSand,
+        MiniGolfSpiral,
+        MiniGolfStraight,
+        MiniGolfUphill,
+        MiniGolfValley,
+        MiniGolfWater,
+        MiniGolfZigzag,
         NewtonAcrobot,
         NewtonPendulum,
         ObstacleArm,
@@ -59,6 +73,7 @@ __all__ = [
     "Macaw",
     "ManiSkill",
     "MetaWorld",
+    "MiniGolf",
     "MyoSuite",
     "OCBench",
     "OGBench",
