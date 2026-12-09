@@ -78,7 +78,7 @@ The gap between the two tests is the finding. Ranking 64 recorded action sequenc
 
 ### Episodes
 
-One planned episode per task with the pixel-patch model: the goal image the model is given, beside the 64 × 64 camera frame it plans from. OGBench uses its first evaluation goal and RoboCasa the first held-out kitchen.
+One planned episode per task with the pixel-patch model: the goal beside the robot's camera. The camera is shown at 384 × 384; the model plans from the same frames resized to the 64 × 64 it was trained on. OGBench uses its first evaluation goal and RoboCasa the first held-out kitchen.
 
 <ManipFigure name="play_cube-single_pixels" alt="Pixel model planning toward the cube-single goal" replay>OGBench cube-single. The goal moves the red cube to the left; the arm moves, but the cube ends where it started, after 200 steps.</ManipFigure>
 
@@ -88,11 +88,11 @@ One planned episode per task with the pixel-patch model: the goal image the mode
 
 <ManipFigure name="play_puzzle-3x3_pixels" alt="Pixel model planning toward the puzzle-3x3 goal" replay>OGBench puzzle-3x3. The goal needs a pattern of blue buttons; every button is still red after 500 steps.</ManipFigure>
 
-<ManipFigure name="play_open-drawer_pixels" alt="Pixel model planning toward the open-drawer goal" replay>RoboCasa open-drawer, the first held-out kitchen. The goal is the demonstration's final frame; RoboCasa's success check does not fire within 202 steps, one and a half times the demonstration's length.</ManipFigure>
+<ManipFigure name="play_open-drawer_pixels" alt="Pixel model planning toward the open-drawer goal" replay>RoboCasa open-drawer, the first held-out kitchen. The goal, the demonstration's final frame, has the cabinet under the counter open; after 202 steps, one and a half times the demonstration's length, it is still closed.</ManipFigure>
 
 RoboDojo has no simulator here, so this shows the first held-out demonstration of each task, the data the models are scored on.
 
-<ManipFigure name="demo_robodojo" alt="Held-out RoboDojo demonstrations of stack-bowls, push-T and fold-clothes" replay>RoboDojo stack-bowls, push-T and fold-clothes, from the head camera at 64 × 64.</ManipFigure>
+<ManipFigure name="demo_robodojo" alt="Held-out RoboDojo demonstrations of stack-bowls, push-T and fold-clothes" replay>RoboDojo stack-bowls, push-T and fold-clothes, from the head camera; the models see these frames at 64 × 64.</ManipFigure>
 
 ## Summary
 
