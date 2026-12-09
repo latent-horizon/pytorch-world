@@ -1,7 +1,17 @@
 import golfHoles from '../../../../experiments/minigolf/figures/holes.png'
 import latentMaps from '../../../../experiments/regularizers/figures/latent_maps.png'
+import manipulation from '../../../../experiments/manipulation/figures/held_out.png'
 
 export const POSTS = [
+  {
+    slug: 'manipulation',
+    date: 'December 2026',
+    title: 'What a manipulation world model learns, and why it still does not plan',
+    summary:
+      'One RoboJEPA recipe on eight OGBench, RoboCasa and RoboDojo tasks. On held-out data it ranks the true actions first of 64 in up to 99% of windows, with raw pixels as good as DINOv2 or V-JEPA 2.1; in closed loop it reaches no goal.',
+    image: manipulation,
+    tags: ['JEPA', 'manipulation', 'planning']
+  },
   {
     slug: 'minigolf',
     date: 'December 2026',
