@@ -9,7 +9,7 @@ description = "World models library for PyTorch"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
-dependencies = ["torch>=2.1"]
+dependencies = ["torch>=2.1", "numpy"]
 
 [project.optional-dependencies]
 examples = ["matplotlib", "av"]

@@ -6309,6 +6309,9 @@ wheels = [
 name = "torch-world"
 source = { editable = "." }
 dependencies = [
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-lewam') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-metaworld') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-myosuite')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*' or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-lewam') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-metaworld') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-myosuite')" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-lewam') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-metaworld') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-myosuite')" },
     { name = "torch" },
 ]
 
@@ -6434,6 +6437,7 @@ requires-dist = [
     { name = "nbclient", marker = "extra == 'notebooks'" },
     { name = "nbformat", marker = "extra == 'notebooks'" },
     { name = "newton", marker = "extra == 'newton'", specifier = ">=1.7,<1.8" },
+    { name = "numpy" },
     { name = "ocbench", marker = "python_full_version < '3.13' and extra == 'ocbench'", specifier = ">=1.0" },
     { name = "ogbench", marker = "python_full_version < '3.13' and extra == 'ogbench'", specifier = ">=1.2.1,<1.3" },
     { name = "pillow", marker = "extra == 'lewam'" },
