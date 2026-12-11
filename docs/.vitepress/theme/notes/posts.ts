@@ -6,9 +6,9 @@ export const POSTS = [
   {
     slug: 'manipulation',
     date: 'December 2026',
-    title: 'What a manipulation world model learns, and why it still does not plan',
+    title: 'What a manipulation world model learns, and how far it plans',
     summary:
-      'One RoboJEPA recipe on eight OGBench, RoboCasa and RoboDojo tasks. On held-out data it ranks the true actions first of 64 in up to 99% of windows, with raw pixels as good as DINOv2 or V-JEPA 2.1; in closed loop it reaches no goal.',
+      'One RoboJEPA recipe on eight OGBench, RoboCasa and RoboDojo tasks. It learns what the actions do, and once the planner stays near the data it reaches 91% of cube goals 25 steps away; goals hundreds of steps away stay at 0%.',
     image: manipulation,
     tags: ['JEPA', 'manipulation', 'planning']
   },

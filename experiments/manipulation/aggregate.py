@@ -21,7 +21,7 @@ import json
 from pathlib import Path
 
 import torch
-from run import BASELINES, CANDIDATES, ENCODERS, PLANNER, SEEDS, TASKS
+from run import BASELINES, CANDIDATES, ENCODERS, SEEDS, TASKS
 
 from torch_world import metrics
 
@@ -35,11 +35,12 @@ RESAMPLES = 2000
 
 
 def load(runs):
-    cells = {}
+    cells, planners = {}, set()
     for path in sorted(runs.glob("*/*/seed*/metrics.json")):
         m = json.loads(path.read_text())
-        if m.get("planner") != PLANNER:
-            raise ValueError(f"{path} was planned with {m.get('planner')}, not {PLANNER}; delete it and rerun")
+        planners.add(json.dumps(m.get("planner"), sort_keys=True))
+        if len(planners) > 1:
+            raise ValueError(f"{path} was planned with {m.get('planner')}, unlike the runs before it; rerun it")
         cells[m["task"], m["method"], m["seed"]] = m
     return cells
 

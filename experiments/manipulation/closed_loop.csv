@@ -1,0 +1,17 @@
+task,method,episodes,successes,success
+cube-single,random,40,0,0.0
+cube-single,pixels,40,0,0.0
+cube-single,dinov2,40,0,0.0
+cube-single,vjepa21,40,0,0.0
+cube-double,pixels,40,0,0.0
+cube-double,dinov2,40,0,0.0
+cube-double,vjepa21,40,0,0.0
+scene,pixels,40,0,0.0
+scene,dinov2,40,0,0.0
+scene,vjepa21,40,0,0.0
+puzzle-3x3,pixels,40,0,0.0
+puzzle-3x3,dinov2,40,0,0.0
+puzzle-3x3,vjepa21,40,0,0.0
+open-drawer,pixels,10,0,0.0
+open-drawer,dinov2,10,0,0.0
+open-drawer,vjepa21,10,0,0.0

@@ -64,8 +64,16 @@ ENCODERS = ("pixels", "dinov2", "vjepa21")
 BASELINES = ("random", "replay")
 SEEDS = (0,)
 SIZE, FRAMESKIP, WINDOW, GRID, CANDIDATES = 64, 5, 4, (8, 8), 64
-ROBOCASA_CAMERA, HELD_OUT_DEMOS = "robot0_agentview_left", 10
-PLANNER = {"horizon": 5, "num_samples": 128, "num_elites": 16, "iterations": 5, "objective": "path", "execute": 2}
+ROBOCASA_CAMERA, HELD_OUT_DEMOS, PLAN_BATCH = "robot0_agentview_left", 10, 8
+PLANNER = {
+    "horizon": 5,
+    "num_samples": 512,
+    "num_elites": 64,
+    "iterations": 20,
+    "std": 0.5,
+    "objective": "path",
+    "execute": 2,
+}
 SCALE = {"steps": 10000, "batch": 64, "windows": 1024, "episodes": 8, "demos": HELD_OUT_DEMOS}
 SMOKE = {"steps": 40, "batch": 8, "windows": 128, "episodes": 2, "demos": 1}
 
@@ -261,19 +269,29 @@ def diagnose(model, episodes, device):
     return {"rollout": result, "rank": {str(k): v for k, v in ranks.items()}}
 
 
+class HeldActions:
+    """Plans one action per chunk and holds it for the chunk's ``FRAMESKIP`` steps, as the recorded actions are smooth."""
+
+    def __init__(self, model):
+        self.model = model
+
+    def rollout(self, z, actions):
+        return self.model.rollout(z, actions.repeat(1, 1, FRAMESKIP))
+
+    def cost(self, z, goal):
+        return self.model.cost(z, goal)
+
+
 def policy(model, action_dim, goal, device):
-    """CEM over chunks of five actions toward the goal's latent, replanned after two chunks."""
-    cem = CEM(
-        action_dim=action_dim * FRAMESKIP,
-        bounds=(-1, 1),
-        **{k: v for k, v in PLANNER.items() if k != "execute"},
-    )
+    """CEM over one held action per chunk of five toward the goal's latent, replanned after two chunks."""
+    cem = CEM(action_dim=action_dim, bounds=(-1, 1), **{k: v for k, v in PLANNER.items() if k != "execute"})
 
     @torch.no_grad()
     def plan(obs):
         z = encode(model, obs[:, None], device)
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
-            return cem(model, z, goal).float().cpu()
+            plans = [cem(HeldActions(model), *batch) for batch in zip(z.split(PLAN_BATCH), goal.split(PLAN_BATCH))]
+        return torch.cat(plans).float().cpu().repeat(1, 1, FRAMESKIP)
 
     return RecedingHorizon(plan, action_dim=action_dim, execute=PLANNER["execute"])
 
