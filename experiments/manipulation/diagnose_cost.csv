@@ -1,0 +1,7 @@
+task,method,cost_vs_arm,cost_vs_cubes,pairs
+cube-single,pixels,0.067,0.615,4096
+cube-single,dinov2,0.085,0.689,4096
+cube-single,vjepa21,0.089,0.729,4096
+cube-double,pixels,0.034,0.375,4096
+cube-double,dinov2,0.043,0.413,4096
+cube-double,vjepa21,0.055,0.456,4096
