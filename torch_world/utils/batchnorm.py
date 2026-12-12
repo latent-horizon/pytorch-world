@@ -14,10 +14,12 @@ def recompute_batchnorm(model: nn.Module, inputs: Iterable, forward: Callable):
     if not training:
         model.train()
     momenta = {}
+    snapshots = []
 
     def start_calibration(norm, args):
         if norm.training and norm not in momenta:
             momenta[norm] = norm.momentum
+            snapshots.extend((buffer, buffer.clone()) for buffer in norm.buffers(recurse=False))
             norm.reset_running_stats()
             norm.momentum = None
 
@@ -30,6 +32,10 @@ def recompute_batchnorm(model: nn.Module, inputs: Iterable, forward: Callable):
         if hooks:
             for x in inputs:
                 forward(x)
+    except BaseException:
+        for buffer, original in snapshots:
+            buffer.copy_(original)
+        raise
     finally:
         for hook in hooks:
             hook.remove()

@@ -55,7 +55,8 @@ def fit(
         steps += 1
 
     opt.register_step_post_hook(after_step)
-    model.train()
+    if not model.training:
+        model.train()
     for _ in range(epochs):
         for batch in loader:
             with torch.autocast(device.type, dtype=dtype or torch.float32, enabled=dtype is not None):

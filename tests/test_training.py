@@ -142,3 +142,32 @@ def test_calibration_leaves_explicitly_frozen_norm_in_eval_mode():
     recompute_batchnorm(model, [torch.ones(4, 2)], model)
     assert not model[0].training and model[0].num_batches_tracked == 0
     assert model[1].training and model[1].num_batches_tracked == 1
+
+
+def test_fit_preserves_eval_encoder_in_training_model():
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.encoder = torch.nn.BatchNorm1d(2).requires_grad_(False).eval()
+            self.head = torch.nn.BatchNorm1d(2)
+
+        def forward(self, x):
+            return {"loss": self.head(self.encoder(x)).square().mean()}
+
+    model = Model()
+    fit(model, [torch.arange(8).reshape(4, 2).float()], epochs=1, inputs=lambda x: (x,))
+    assert model.encoder.num_batches_tracked == 0
+    assert model.head.num_batches_tracked == 1
+
+
+def test_failed_calibration_restores_batchnorm_buffers():
+    from torch_world.utils import recompute_batchnorm
+
+    norm = torch.nn.BatchNorm1d(2, momentum=0.3)
+    norm(torch.arange(8).reshape(4, 2).float())
+    norm.eval()
+    before = {name: value.clone() for name, value in norm.named_buffers()}
+    with pytest.raises(ValueError, match="more than 1 value"):
+        recompute_batchnorm(norm, [torch.ones(4, 2), torch.ones(1, 2)], norm)
+    torch.testing.assert_close(dict(norm.named_buffers()), before)
+    assert norm.momentum == 0.3 and not norm.training
