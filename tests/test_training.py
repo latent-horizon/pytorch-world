@@ -82,3 +82,63 @@ def test_goal_policy_plans_from_recent_frames_and_actions():
     assert [s[:2] for s in seen] == [(1, None), (2, 1), (3, 2), (3, 2)]
     assert seen[0][2] == (4, 2, 32)
     assert actions[3].shape == (4, 2) and actions[3][0, 0] == 4
+
+
+def test_fit_preserves_frozen_encoder_statistics():
+    from torch_world.models import DINOWM
+
+    norm = torch.nn.BatchNorm2d(1)
+    norm.running_mean.fill_(3)
+    norm.running_var.fill_(4)
+    encoder = torch.nn.Sequential(norm, torch.nn.AdaptiveAvgPool2d(1), torch.nn.Flatten(2))
+    model = DINOWM(encoder, 1, 1, 1, history=1, depth=1, num_heads=1, head_dim=8, mlp_dim=8)
+    pixels = torch.randn(4, 2, 1, 4, 4)
+    before = model.encode(pixels)
+    fit(model, [{"pixels": pixels, "actions": torch.randn(4, 2, 1)}], epochs=1)
+    torch.testing.assert_close(model.encode(pixels), before)
+
+
+def test_batchnorm_calibration_preserves_unused_statistics():
+    from torch_world.utils import recompute_batchnorm
+
+    norms = torch.nn.ModuleList([torch.nn.BatchNorm1d(2) for _ in range(2)])
+    for norm in norms:
+        norm.running_mean.fill_(3)
+    recompute_batchnorm(norms, [], norms[0])
+    assert norms[0].running_mean.tolist() == [3, 3]
+    recompute_batchnorm(norms, [torch.ones(4, 2)], norms[0])
+    assert norms[0].running_mean.tolist() == [1, 1]
+    assert norms[1].running_mean.tolist() == [3, 3]
+
+
+def test_fp16_overflow_skips_callback_and_loss_record():
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = torch.nn.Parameter(torch.ones(1, 1))
+
+        def forward(self, x):
+            return {"loss": (x @ self.weight).float().square().mean()}
+
+    model = Model()
+    updates = []
+    log = fit(
+        model,
+        [torch.ones(1, 1), torch.full((1, 1), 0.5)],
+        1,
+        inputs=lambda x: (x,),
+        precision="fp16",
+        step=lambda: updates.append(model.weight.item()),
+    )
+    assert log == {"loss": [0.25]}
+    assert len(updates) == 1 and updates[0] < 1
+
+
+def test_calibration_leaves_explicitly_frozen_norm_in_eval_mode():
+    from torch_world.utils import recompute_batchnorm
+
+    model = torch.nn.Sequential(torch.nn.BatchNorm1d(2), torch.nn.BatchNorm1d(2))
+    model[0].eval()
+    recompute_batchnorm(model, [torch.ones(4, 2)], model)
+    assert not model[0].training and model[0].num_batches_tracked == 0
+    assert model[1].training and model[1].num_batches_tracked == 1
