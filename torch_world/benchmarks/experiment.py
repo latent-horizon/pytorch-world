@@ -83,9 +83,9 @@ def _evaluate_policy(env, policy, seeds, steps, *, goal_scoring):
     first_video = None
     for seed in seeds:
         torch.manual_seed(seed)
+        obs = env.reset(seed=seed)
         if hasattr(policy, "reset"):
             policy.reset()
-        obs = env.reset(seed=seed)
         total = torch.zeros(env.batch_size, device=env.device)
         lengths = torch.zeros_like(total, dtype=torch.long)
         successes = None
@@ -299,14 +299,10 @@ def run_experiment(
         env.reset(seed=seed)
         from torch_world.benchmarks.visualization import capture_frame
 
-        result["target"] = capture_frame(env, target=True)
-        result["gt_label"] = getattr(env, "gt_label", "GT")
         # A goal observation is planned toward; without `distance`, the simulator's success signal scores it.
         goal_planning = hasattr(env, "goal")
         goal_scoring = goal_planning and hasattr(env, "distance")
         if goal_planning:
-            with torch.no_grad():
-                target = model.encode(env.render(env.goal).to(device)[:, None])[:, 0]
             objective = model
         else:
             # Same reward head protocol for every user-supplied model.
@@ -331,17 +327,29 @@ def run_experiment(
             # Score every imagined step instead of postponing reward to the horizon.
             if isinstance(planner, CEM):
                 planner.objective = "path"
-            target = torch.zeros(env.batch_size, device=device)
 
         def random_policy(obs):
             return torch.rand(env.batch_size, env.action_dim, device=env.device) * 2 - 1
 
-        def planned_policy(obs):
-            return planner(objective, model.encode(obs.to(device)[:, None]), target)[:, 0].to(env.device)
+        class PlannedPolicy:
+            @torch.no_grad()
+            def reset(self):
+                if hasattr(planner, "reset"):
+                    planner.reset()
+                if "target" not in result:
+                    result["target"] = capture_frame(env, target=True)
+                    result["gt_label"] = getattr(env, "gt_label", "GT")
+                if goal_planning:
+                    self.target = model.encode(env.render(env.goal).to(device)[:, None])[:, 0]
+                else:
+                    self.target = torch.zeros(env.batch_size, device=device)
+
+            def __call__(self, obs):
+                return planner(objective, model.encode(obs.to(device)[:, None]), self.target)[:, 0].to(env.device)
 
         # Record the effective objective, including reward-planning adjustments.
         experiment_config["planner_settings"] = configuration(vars(planner))
-        for name, policy in (("random", random_policy), (planned_name, planned_policy)):
+        for name, policy in (("random", random_policy), (planned_name, PlannedPolicy())):
             scores, video = _evaluate_policy(
                 env,
                 policy,

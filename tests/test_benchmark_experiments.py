@@ -430,3 +430,49 @@ def test_failed_success_policy_restores_limit_and_saves_nothing(tmp_path, monkey
     assert world.max_episode_steps == 2
     assert not shown and not path.exists()
     world.close()
+
+
+def test_experiment_refreshes_goal_and_resets_planner_for_each_seed(monkeypatch):
+    from torch_world.envs import make
+
+    class IdentityModel(AlternativeModel):
+        def encode(self, observations):
+            return observations
+
+        def predict(self, z, actions):
+            return z + actions
+
+    class Planner:
+        def __init__(self, action_dim):
+            self.calls = 0
+
+        def reset(self):
+            self.calls = 0
+
+        def __call__(self, model, z, goal):
+            assert self.calls == 0
+            self.calls += 1
+            return goal[:, None]
+
+    with make("PointMass-v0", observation="state", options={"max_step": 1.0}, render_size=8) as env:
+        reset = env.reset
+
+        def seeded_reset(*, seed=None, generator=None):
+            env.goal.fill_((seed or 0) % 3 / 3)
+            return reset(torch.zeros_like(env.goal), seed=seed, generator=generator)
+
+        monkeypatch.setattr(env, "reset", seeded_reset)
+        result = run_experiment(
+            env,
+            model_factory=IdentityModel,
+            planner_factory=Planner,
+            samples=8,
+            updates=0,
+            evaluation_seeds=3,
+            evaluation_steps=1,
+            device="cpu",
+        )
+        assert result["evaluation"][result["planner_policy"]]["success_rate"] == 1
+        seeded_reset(seed=result["config"]["evaluation_seeds"][0])
+        expected = env.render_goal_frame()[0].mul(255).round().byte()
+        assert torch.equal(result["target"], expected)
