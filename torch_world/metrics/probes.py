@@ -31,6 +31,7 @@ def linear_probe(
     standardized with the train statistics, and ``ridge`` is an L2 penalty on the weights. This is the linear
     evaluation of I-JEPA and LeJEPA, and the physical probing of LeWM.
     """
+    train_x, test_x = train_x.detach(), test_x.detach()
     mean, std = train_x.mean(0), train_x.std(0).clamp_min(1e-6)
     x = F.pad((train_x.float() - mean) / std, (0, 1), value=1.0)
     t = F.pad((test_x.float() - mean) / std, (0, 1), value=1.0)
@@ -125,6 +126,7 @@ def attentive_probe(
     the evaluation of V-JEPA and V-JEPA 2. Unlike a linear probe on pooled features, it can read which tokens
     matter."""
     num_classes = int(max(train_y.max(), test_y.max())) + 1
+    train_x = train_x.detach()
     probe = AttentiveProbe(train_x.size(-1), num_classes, num_heads).to(train_x.device)
     opt = torch.optim.AdamW(probe.parameters(), lr=lr, weight_decay=weight_decay)
     steps = epochs * -(-len(train_x) // batch_size)

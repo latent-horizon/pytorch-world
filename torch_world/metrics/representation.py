@@ -3,7 +3,10 @@ from torch import Tensor
 
 
 def _smooth_rank(values: Tensor, eps: float = 1e-7) -> float:
-    p = values / values.sum() + eps
+    total = values.sum()
+    if total == 0:
+        return 1.0
+    p = values / total + eps
     return (-(p * p.log()).sum()).exp().item()
 
 
