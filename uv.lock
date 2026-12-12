@@ -6395,6 +6395,8 @@ tensorboard = [
     { name = "tensorboard" },
 ]
 test = [
+    { name = "ipython", version = "8.39.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-lewam') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-metaworld') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-myosuite')" },
+    { name = "ipython", version = "9.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11' or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-lewam') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-metaworld') or (extra == 'extra-11-torch-world-benchmark' and extra == 'extra-11-torch-world-myosuite')" },
     { name = "pytest" },
     { name = "pytest-xdist" },
     { name = "safetensors" },
@@ -6422,6 +6424,7 @@ requires-dist = [
     { name = "h5py", marker = "extra == 'robodojo'" },
     { name = "huggingface-hub", marker = "extra == 'hub'", specifier = ">=0.23" },
     { name = "ipykernel", marker = "extra == 'notebooks'" },
+    { name = "ipython", marker = "extra == 'test'" },
     { name = "mani-skill", marker = "(python_full_version < '3.13' and platform_machine == 'x86_64' and extra == 'maniskill') or (sys_platform != 'linux' and extra == 'maniskill')", specifier = ">=3.0" },
     { name = "matplotlib", marker = "extra == 'examples'" },
     { name = "matplotlib", marker = "extra == 'lewam'" },
