@@ -60,3 +60,13 @@ def test_goal_reaching_scores_reached_at_any_step():
     assert reached.intervals()["right"].value == 1.0
     with pytest.raises(ValueError):
         goal_reaching(env, overshoot, start, goal, steps=1, success="best")
+
+
+def test_reached_summary_counts_only_steps_after_reset():
+    env = PointMass(batch_size=2, size=8, max_step=0.2)
+    goal = torch.full((2, 2), 0.5)
+    moves = iter([torch.tensor([[1.0, 0.0], [1.0, 0.0]]), torch.tensor([[0.0, 0.0], [-1.0, 0.0]])])
+    result = goal_reaching(env, {"move": lambda obs: next(moves)}, goal, goal, steps=2, success="reached")
+    summary = result.summary()["move"]
+    assert summary["success"].value == summary["reached"] == 0.5
+    assert summary["steps"] == 2

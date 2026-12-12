@@ -37,6 +37,8 @@ metrics.rankme(z)                                # from 1 (collapsed) to D
 
 Class probes fit multinomial logistic regression with L-BFGS; regression probes are solved in closed form. Both standardize features and apply a small L2 penalty, `ridge`. For video or patch features, `attentive_probe(tokens, ...)` trains a cross-attention pooler on `(N, T, D)` tokens instead, which can find the tokens that matter.
 
+Linear and attentive probes detach their input features so training the probe leaves encoder gradients untouched. Both `rankme` and `lidar` report 1 for an all-zero spectrum, indicating collapse.
+
 `lidar` needs several views of each sample, `(N, Q, D)`, for example the embeddings of `Q` crops of `N` images.
 
 ## Prediction quality of world models
@@ -66,7 +68,7 @@ plots.bars({"Push-T": results.intervals()}, xlabel="success rate", baseline="ran
 | measure | meaning |
 |---|---|
 | success | final success rate with its 95% Wilson interval: with 16 episodes, 50% means anything from 28% to 72%, so compare intervals, not points |
-| reached | share of episodes that satisfied the goal at any step, even if they drifted away afterwards. OGBench ends an episode at the first success, so this is the column comparable to OGBench success rates |
+| reached | share of episodes that satisfied the goal after at least one action, even if they drifted away afterwards. OGBench ends an episode at the first success, so this is the column comparable to OGBench success rates |
 | steps | mean steps to first reach the goal, over the episodes that did |
 | final distance | median distance to the goal at the end (meters in the MuJoCo environments) |
 | progress | median fraction of the start distance closed, over episodes that do not start at the goal: partial credit for failures |

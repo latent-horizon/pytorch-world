@@ -130,3 +130,18 @@ def test_episode_measures():
     assert spl(torch.tensor([False]), straight, torch.tensor([[2.0, 0.0]])) == 0.0
     steady, jerky = torch.ones(1, 4, 2), torch.tensor([[[1.0, 0.0], [-1.0, 0.0], [1.0, 0.0]]])
     assert smoothness(steady).item() == 0 and smoothness(jerky).item() == 2
+
+
+def test_zero_spectrum_reports_collapse():
+    assert rankme(torch.zeros(12, 4)) == 1
+    assert rankme(torch.ones(12, 4), center=True) == 1
+    assert lidar(torch.ones(12, 2, 4)) == 1
+
+
+def test_classification_probes_freeze_encoder_features():
+    encoder = torch.nn.Linear(3, 4)
+    x = encoder(torch.randn(16, 3))
+    labels = torch.arange(16) % 2
+    linear_probe(x[:12], labels[:12], x[12:], labels[12:])
+    attentive_probe(x[:12, None], labels[:12], x[12:, None], labels[12:], epochs=2, batch_size=4, num_heads=2)
+    assert all(p.grad is None for p in encoder.parameters())
