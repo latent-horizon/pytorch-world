@@ -38,7 +38,7 @@ tensorboard = ["tensorboard>=2.17"]
 # Rerun 0.40 dropped Python 3.10, so 3.10 resolves to 0.39; the API this uses dates to 0.35.
 rerun = ["rerun-sdk>=0.35"]
 notebooks = ["matplotlib", "av", "nbclient", "nbformat", "ipykernel"]
-test = ["pytest", "pytest-xdist", "safetensors>=0.4"]
+test = ["pytest", "pytest-xdist", "safetensors>=0.4", "ipython"]
 
 [dependency-groups]
 # The VitePress site (package.json) renders the API reference and notebooks with these.
