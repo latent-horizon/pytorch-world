@@ -46,3 +46,28 @@ def test_gradient_planner_descends():
     plan.iterations = 40
     end = model.cost(model.rollout(z, plan(model, z, goal, torch.Generator().manual_seed(0))), goal)
     assert (end <= start + 1e-6).all() and (end < start).any()
+
+
+@pytest.mark.parametrize("low", [CEM(2, 2, 8, 2, 1), GradientPlanner(2, 2, 8, 1)])
+def test_hierarchy_passes_history_to_low_planner(low):
+    model = hwm().eval()
+    high = CEM(1, model.high.macro_dim, num_samples=8, num_elites=2, iterations=1)
+    planner = HierarchicalPlanner(high, low)
+    z = model.encode(torch.randn(2, 2, 3, 8, 8))
+    plan = planner(model, z, z[:, 0], past_actions=torch.ones(2, 1, 2))
+    assert plan.shape == (2, 2, 2) and plan.isfinite().all()
+
+
+def test_hierarchy_reset_clears_child_plans_and_subgoals():
+    from torch_world.planning import GRASP, MPPI
+
+    model = hwm().eval()
+    high = MPPI(2, model.high.macro_dim, num_samples=8, num_elites=2, num_pi_trajs=0, iterations=1)
+    low = GRASP(2, 2, iterations=1, warm_start=1)
+    planner = HierarchicalPlanner(high, low)
+    z = model.encode(torch.randn(2, 1, 3, 8, 8))
+    planner(model, z, z[:, 0], generator=torch.Generator().manual_seed(0))
+    assert high.mean is not None and low.plan is not None and planner.subgoals is not None
+    planner.reset()
+    assert high.mean is None and low.plan is None
+    assert planner.calls == 0 and planner.subgoals is None

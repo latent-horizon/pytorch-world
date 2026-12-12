@@ -30,6 +30,8 @@ class CEM:
         objective: str = "final",
         keep_mean: bool = False,
     ):
+        if not 0 < num_elites <= num_samples:
+            raise ValueError("CEM needs 0 < num_elites <= num_samples")
         if objective not in ("final", "path"):
             raise ValueError(f"objective must be 'final' or 'path', not {objective!r}")
         self.horizon, self.action_dim = horizon, action_dim
@@ -57,8 +59,9 @@ class CEM:
         B, S, T0 = z.size(0), self.num_samples, z.size(1)
         mean = z.new_zeros(B, self.horizon, self.action_dim, dtype=torch.float32)
         std = torch.full_like(mean, self.std)
+        past = _context_actions(z, past_actions, self.action_dim, S)
+        batch = torch.arange(B, device=z.device)[:, None]
         z, goal, cond = _repeat(z, S), _repeat(goal, S), {k: _repeat(v, S) for k, v in cond.items()}
-        past = _repeat(past_actions, S) if past_actions is not None else z.new_zeros(B * S, 0, self.action_dim)
         for _ in range(self.iterations):
             noise = torch.randn(B, S, self.horizon, self.action_dim, device=z.device, generator=generator)
             samples = mean[:, None] + std[:, None] * noise
@@ -66,15 +69,18 @@ class CEM:
                 samples[:, 0] = mean
             if self.bounds is not None:
                 samples = samples.clamp(*self.bounds)
-            rollout = model.rollout(z, torch.cat([past, samples.flatten(0, 1).to(past.dtype)], dim=1), **cond)
+            actions = samples.flatten(0, 1).to(z.dtype)
+            if past.size(1):
+                actions = torch.cat([past, actions], dim=1)
+            rollout = model.rollout(z, actions, **cond)
             if self.objective == "path":
                 cost = torch.stack([fp32_cost(model, rollout[:, : t + 1], goal) for t in range(T0, rollout.size(1))])
                 cost = cost.mean(0)
             else:
                 cost = fp32_cost(model, rollout, goal)
             cost = cost.view(B, S)
-            elites = samples[torch.arange(B)[:, None], cost.topk(self.num_elites, largest=False).indices]
-            mean, std = elites.mean(1), elites.std(1)
+            elites = samples[batch, cost.topk(self.num_elites, largest=False).indices]
+            mean, std = elites.mean(1), elites.std(1, unbiased=self.num_elites > 1)
         return mean.to(z.dtype)
 
 
@@ -93,6 +99,16 @@ def fp32_cost(model, rollout: Tensor, goal: Tensor) -> Tensor:
         with torch.autocast(device, enabled=False):
             return model.cost(rollout.float(), goal.float()).float()
     return model.cost(rollout, goal).float()
+
+
+def _context_actions(z: Tensor, past_actions: Tensor | None, action_dim: int, samples: int = 1) -> Tensor:
+    expected = (z.size(0), z.size(1) - 1, action_dim)
+    if past_actions is None and expected[1] == 0:
+        return z.new_empty(z.size(0) * samples, 0, action_dim)
+    if past_actions is None or past_actions.shape != expected:
+        raise ValueError(f"Expected past_actions of shape {expected} between context frames")
+    past = past_actions.detach().to(z)
+    return past if samples == 1 else _repeat(past, samples)
 
 
 def _repeat(x, n: int):

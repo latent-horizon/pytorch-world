@@ -2,7 +2,7 @@ import torch
 from torch import Tensor
 
 from torch_world.models.base import WorldModel
-from torch_world.planning.cem import _repeat, fp32_cost
+from torch_world.planning.cem import _context_actions, _repeat, fp32_cost
 
 
 class GRASP:
@@ -88,7 +88,7 @@ class GRASP:
         """
         B, H = z.size(0), self.horizon
         z, goal = z.detach(), goal.detach()
-        past = z.new_zeros(B, 0, self.action_dim) if past_actions is None else past_actions
+        past = _context_actions(z, past_actions, self.action_dim)
         frac = torch.arange(1, H, device=z.device, dtype=z.dtype).view(1, -1, *[1] * (goal.dim() - 1)) / H
         states = (z[:, -1:] + frac * (goal - z[:, -1])[:, None]).requires_grad_()
         actions = z.new_zeros(B, H, self.action_dim)
