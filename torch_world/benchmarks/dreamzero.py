@@ -24,6 +24,7 @@ import math
 import os
 import time
 from contextlib import nullcontext
+from itertools import islice
 from pathlib import Path
 
 import torch
@@ -73,12 +74,29 @@ def teardown():
         dist.destroy_process_group()
 
 
-def mean_across_ranks(values: dict[str, float], device) -> dict[str, float]:
-    if not dist.is_initialized():
-        return values
-    t = torch.tensor(list(values.values()), device=device, dtype=torch.float64)
-    dist.all_reduce(t)
-    return dict(zip(values, (t / dist.get_world_size()).tolist()))
+def mean_across_ranks(values: dict[str, torch.Tensor]) -> dict[str, float]:
+    t = torch.stack(list(values.values())).double()
+    if dist.is_initialized():
+        dist.all_reduce(t)
+        t /= dist.get_world_size()
+    return dict(zip(values, t.tolist()))
+
+
+class _ClipSampler(DistributedSampler):
+    offset = 0
+
+    def __iter__(self):
+        return islice(super().__iter__(), self.offset, None)
+
+
+def _rng_states(device, world):
+    local = {"cpu": torch.get_rng_state()}
+    if device.type == "cuda":
+        local["cuda"] = torch.cuda.get_rng_state(device)
+    states = [local] * world
+    if dist.is_initialized():
+        dist.all_gather_object(states, local)
+    return states
 
 
 def save_json(path: Path, value):
@@ -260,6 +278,7 @@ def train(args):
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     step = 0
+    position, rng_states = None, []
     weights = list(model.parameters())
     ema = [p.detach().clone() for p in weights] if args.ema > 0 else None
     if (output / "checkpoint.pt").exists():
@@ -269,11 +288,15 @@ def train(args):
             ema = [p.detach().clone() for p in weights]
         load_state(model, optimizer, checkpoint)
         step = checkpoint["step"]
-    sampler = DistributedSampler(data, num_replicas=world, rank=rank, shuffle=True, seed=args.seed, drop_last=True)
+        position = checkpoint.get("position")
+        rng_states = checkpoint.get("rng_states", [])
+        del checkpoint
+    sampler = _ClipSampler(data, num_replicas=world, rank=rank, shuffle=True, seed=args.seed, drop_last=True)
     loader = DataLoader(
         data,
         batch_size=args.batch_size,
         sampler=sampler,
+        generator=torch.Generator().manual_seed(args.seed),
         num_workers=args.workers,
         pin_memory=device.type == "cuda",
         drop_last=True,
@@ -322,16 +345,27 @@ def train(args):
         monitor.video(step, "rollout/predicted", vae.decode(predicted))
         raw.train()
 
-    tic, epoch = time.time(), step // per_epoch
+    if rank < len(rng_states):
+        torch.set_rng_state(rng_states[rank]["cpu"])
+        if device.type == "cuda" and "cuda" in rng_states[rank]:
+            torch.cuda.set_rng_state(rng_states[rank]["cuda"], device)
+    local_batch = args.batch_size * args.accumulate
+    epoch, offset = divmod(step, per_epoch)
+    sampler.offset = offset * local_batch
+    if position is not None:
+        epoch, consumed = position
+        sampler.offset = math.ceil(consumed / world)
+    tic = time.time()
     while step < args.steps:
         sampler.set_epoch(epoch)
         batches = iter(loader)
-        for _ in range(per_epoch):
+        for index in range((len(sampler) - sampler.offset) // local_batch):
             if step >= args.steps:
                 break
             for group in optimizer.param_groups:
                 group["lr"] = args.lr * lr_at(step, args.steps, args.warmup)
-            totals = {"loss": 0.0, "video_loss": 0.0, "action_loss": 0.0}
+            logging = (step + 1) % args.log_every == 0 or step + 1 == args.steps
+            totals = {"loss": 0.0, "video_loss": 0.0, "action_loss": 0.0} if logging else {}
             for micro in range(args.accumulate):
                 batch = {k: v.to(device, non_blocking=True) for k, v in next(batches).items()}
                 sync = micro == args.accumulate - 1
@@ -344,7 +378,7 @@ def train(args):
                     out = model(batch["latents"], batch["actions"], batch.get("states"), goal=batch.get("goal"))
                     (out["loss"] / args.accumulate).backward()
                 for k in totals:
-                    totals[k] += out[k].item() / args.accumulate
+                    totals[k] += out[k].detach().float() / args.accumulate
             grad = torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip)
             optimizer.step()
             optimizer.zero_grad(set_to_none=True)
@@ -353,10 +387,9 @@ def train(args):
                 with torch.no_grad():
                     torch._foreach_lerp_(ema, [p.detach() for p in weights], 1 - decay)
             step += 1
-            if step % args.log_every == 0 or step == args.steps:
-                totals = mean_across_ranks(
-                    {**totals, "grad_norm": float(grad.full_tensor() if hasattr(grad, "full_tensor") else grad)}, device
-                )
+            if logging:
+                totals["grad_norm"] = grad.full_tensor() if hasattr(grad, "full_tensor") else grad
+                totals = mean_across_ranks(totals)
                 if rank == 0:
                     record = {
                         "step": step,
@@ -375,15 +408,25 @@ def train(args):
             if step % args.save_every == 0 or step == args.steps:
                 model_state, optimizer_state = full_state(model, optimizer)
                 ema_state = model_state if ema is None else swapped_state(model, optimizer, weights, ema)
+                rng_states = _rng_states(device, world)
+                consumed = (sampler.offset + (index + 1) * local_batch) * world
                 if rank == 0:
                     torch.save(
-                        {"model": model_state, "optimizer": optimizer_state, "ema": ema_state, "step": step},
+                        {
+                            "model": model_state,
+                            "optimizer": optimizer_state,
+                            "ema": ema_state,
+                            "step": step,
+                            "position": (epoch, consumed),
+                            "rng_states": rng_states,
+                        },
                         output / "checkpoint.tmp",
                     )
                     (output / "checkpoint.tmp").replace(output / "checkpoint.pt")
                     torch.save(ema_state, output / "model.pt")
                 if dist.is_initialized():
                     dist.barrier()
+        sampler.offset = 0
         epoch += 1
     monitor.close()
     teardown()

@@ -141,3 +141,47 @@ def test_reach_demonstrations_move_toward_aims():
     data = reach_demos(env, 6, torch.Generator().manual_seed(0), noise=0.05, retarget=3)
     assert data["pixels"].shape == (2, 7, 3, 32, 32) and data["actions"].shape == (2, 6, 4)
     assert (data["actions"][..., 3] == 1).all() and data["actions"].abs().max() <= 1
+
+
+def test_mid_epoch_resume_matches_uninterrupted_training(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    shards(data)
+    seen = []
+    get_clip = LatentClips.__getitem__
+
+    def record(dataset, index):
+        seen.append(index)
+        return get_clip(dataset, index)
+
+    monkeypatch.setattr(LatentClips, "__getitem__", record)
+
+    def train(folder, steps):
+        main(
+            [
+                "train",
+                "--data",
+                str(data),
+                "--output",
+                str(tmp_path / folder),
+                "--batch-size",
+                "2",
+                "--accumulate",
+                "2",
+                "--workers",
+                "0",
+                "--steps",
+                str(steps),
+                *TINY,
+            ]
+        )
+
+    train("full", 7)
+    expected = seen.copy()
+    seen.clear()
+    train("split", 2)
+    train("split", 7)
+    assert seen == expected
+    full = torch.load(tmp_path / "full" / "checkpoint.pt", weights_only=True)
+    split = torch.load(tmp_path / "split" / "checkpoint.pt", weights_only=True)
+    torch.testing.assert_close(split["model"], full["model"])
+    torch.testing.assert_close(split["ema"], full["ema"])
