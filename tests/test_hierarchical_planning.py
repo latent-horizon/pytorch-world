@@ -46,3 +46,13 @@ def test_gradient_planner_descends():
     plan.iterations = 40
     end = model.cost(model.rollout(z, plan(model, z, goal, torch.Generator().manual_seed(0))), goal)
     assert (end <= start + 1e-6).all() and (end < start).any()
+
+
+@pytest.mark.parametrize("low", [CEM(2, 2, 8, 2, 1), GradientPlanner(2, 2, 8, 1)])
+def test_hierarchy_passes_history_to_low_planner(low):
+    model = hwm().eval()
+    high = CEM(1, model.high.macro_dim, num_samples=8, num_elites=2, iterations=1)
+    planner = HierarchicalPlanner(high, low)
+    z = model.encode(torch.randn(2, 2, 3, 8, 8))
+    plan = planner(model, z, z[:, 0], past_actions=torch.ones(2, 1, 2))
+    assert plan.shape == (2, 2, 2) and plan.isfinite().all()

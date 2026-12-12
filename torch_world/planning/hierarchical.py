@@ -5,7 +5,7 @@ import copy
 import torch
 from torch import Tensor
 
-from torch_world.planning.cem import _repeat, fp32_cost
+from torch_world.planning.cem import _context_actions, _repeat, fp32_cost
 
 
 class GradientPlanner:
@@ -30,9 +30,17 @@ class GradientPlanner:
         self.horizon, self.action_dim = horizon, action_dim
         self.num_samples, self.iterations, self.lr, self.std, self.bounds = num_samples, iterations, lr, std, bounds
 
-    def __call__(self, model, z: Tensor, goal: Tensor, generator: torch.Generator | None = None) -> Tensor:
+    def __call__(
+        self,
+        model,
+        z: Tensor,
+        goal: Tensor,
+        generator: torch.Generator | None = None,
+        past_actions: Tensor | None = None,
+    ) -> Tensor:
         """Plan ``(B, horizon, action_dim)`` from context latents ``z`` ``(B, T0, ...)`` toward ``goal`` ``(B, ...)``."""
         B, S = z.size(0), self.num_samples
+        past = _context_actions(z, past_actions, self.action_dim, S)
         shape = (B, S, self.horizon, self.action_dim)
         init = self.std * torch.randn(shape, device=z.device, dtype=z.dtype, generator=generator)
         init[:, 0] = 0
@@ -44,7 +52,8 @@ class GradientPlanner:
         best, best_cost = actions.detach().clone(), torch.full((B * S,), float("inf"), device=z.device)
         with torch.enable_grad():
             for step in range(self.iterations + 1):
-                cost = fp32_cost(model, model.rollout(z, actions), goal)
+                sequence = torch.cat([past, actions], dim=1) if past.size(1) else actions
+                cost = fp32_cost(model, model.rollout(z, sequence), goal)
                 with torch.no_grad():
                     better = cost < best_cost
                     best[better], best_cost[better] = actions[better], cost[better]
@@ -94,7 +103,14 @@ class HierarchicalPlanner:
         return max(self.min_horizon, self.high.horizon - self.calls // self.shrink_every)
 
     @torch.no_grad()
-    def __call__(self, model, z: Tensor, goal: Tensor, generator: torch.Generator | None = None) -> Tensor:
+    def __call__(
+        self,
+        model,
+        z: Tensor,
+        goal: Tensor,
+        generator: torch.Generator | None = None,
+        past_actions: Tensor | None = None,
+    ) -> Tensor:
         """Plan ``(B, low.horizon, A)`` from low-level latents ``z`` ``(B, T0, D)`` toward ``goal`` ``(B, D)``."""
         H = self.horizon()
         high = self.high if H == self.high.horizon else copy.copy(self.high)
@@ -104,7 +120,8 @@ class HierarchicalPlanner:
         self.subgoals = model.high.rollout(zh, macro)[:, 1:]
         subgoal = gh if H == 1 else self.subgoals[:, 0]
         self.calls += 1
-        return self.low(_TowardSubgoal(model), z, subgoal, generator=generator)
+        context = {} if past_actions is None else {"past_actions": past_actions}
+        return self.low(_TowardSubgoal(model), z, subgoal, generator=generator, **context)
 
 
 class _TowardSubgoal:

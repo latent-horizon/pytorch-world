@@ -1,7 +1,8 @@
+import pytest
 import torch
 
 from torch_world.models import WorldModel
-from torch_world.planning import CEM, MPPI
+from torch_world.planning import CEM, GRASP, MPPI, GradientPlanner
 
 
 class Integrator(WorldModel):
@@ -119,3 +120,72 @@ def test_mppi_ranks_costs_in_fp32_under_bf16_autocast():
         mixed = plan(z.bfloat16(), goal.bfloat16())
     assert torch.allclose(reference.sum(1), goal[:, :2], atol=0.1)
     assert torch.allclose(mixed.sum(1), goal[:, :2], atol=0.1)
+
+
+@pytest.mark.parametrize(
+    "planner",
+    [CEM(2, 1, 8, 2, 1), MPPI(2, 1, 8, 2, 0, 1), GRASP(2, 1, iterations=1), GradientPlanner(2, 1, iterations=1)],
+)
+def test_planners_require_aligned_context_actions(planner):
+    z = torch.zeros(2, 2, 1)
+    goal = torch.ones(2, 1)
+    for past in (None, torch.zeros(2, 2, 1)):
+        with pytest.raises(ValueError, match="past_actions"):
+            planner(Integrator(), z, goal, past_actions=past)
+
+
+def test_mppi_scores_the_returned_actions_after_context():
+    class Recorder(Integrator):
+        def rollout(self, z, actions):
+            self.scored = actions
+            return super().rollout(z, actions)
+
+    model = Recorder()
+    z, goal = torch.zeros(1, 2, 1), torch.ones(1, 1)
+    planner = MPPI(3, 1, 64, 8, 0, 3, temperature=100)
+    plan = planner(model, z, goal, past_actions=torch.full((1, 1, 1), 0.5), generator=torch.Generator().manual_seed(0))
+    assert (model.scored[:, 0] == 0.5).all()
+    assert (model.scored[:, 1:] == plan).all((1, 2)).any()
+    torch.testing.assert_close(plan.sum(1), goal, atol=0.1, rtol=0)
+
+
+def test_cem_single_elite_keeps_finite_plan():
+    planner = CEM(2, 1, 8, 1, 2)
+    plan = planner(Integrator(), torch.zeros(1, 1, 1), torch.ones(1, 1), generator=torch.Generator().manual_seed(0))
+    assert plan.isfinite().all()
+
+
+@pytest.mark.parametrize("num_elites", [1, 64])
+def test_mppi_excludes_invalid_candidates_and_rejects_invalid_batches(num_elites):
+    class Unstable(Integrator):
+        def predict(self, z, actions):
+            return (z + actions).masked_fill(actions > 0, torch.nan)
+
+    planner = MPPI(1, 1, 64, num_elites, 0, 1)
+    z, goal = torch.zeros(2, 1, 1), torch.ones(2, 1)
+    plan = planner(Unstable(), z, goal, generator=torch.Generator().manual_seed(0))
+    assert (plan <= 0).all() and (planner.mean <= 0).all()
+    goal[1] = torch.nan
+    with pytest.raises(ValueError, match="finite"):
+        planner(Unstable(), z, goal)
+
+
+def test_single_frame_rollout_keeps_gradients_and_joins_once(monkeypatch):
+    class LastOnly(Integrator):
+        history = 1
+
+    cat = torch.cat
+    calls = []
+
+    def record(tensors, dim):
+        calls.append(len(tensors))
+        return cat(tensors, dim=dim)
+
+    monkeypatch.setattr(torch, "cat", record)
+    z = torch.zeros(1, 2, 1, requires_grad=True)
+    actions = torch.ones(1, 4, 1, requires_grad=True)
+    rollout = LastOnly().rollout(z, actions)
+    rollout[:, -1].sum().backward()
+    assert rollout.flatten().tolist() == [0, 0, 1, 2, 3]
+    assert actions.grad.flatten().tolist() == [0, 1, 1, 1]
+    assert len(calls) == 1

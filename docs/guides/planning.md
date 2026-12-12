@@ -37,7 +37,9 @@ The batch dimension is preserved: `B` problems are planned in parallel, `B × nu
 
 ### Context and conditioning
 
-With more than one context frame, pass the actions taken between them as `past_actions` `(B, T0 - 1, A)`. Extra keyword arguments are forwarded to `model.rollout`, repeated for every sample. That is how DINO-WM gets proprioception and RoboJEPA gets states and embodiment ids:
+With one elite, CEM’s standard deviation becomes zero after the first iteration.
+
+With more than one context frame, CEM, GRASP and GradientPlanner require the actions taken between frames as `past_actions` `(B, T0 - 1, A)`. HierarchicalPlanner forwards these actions to the low-level planner. CEM forwards extra keyword arguments to `model.rollout`, repeated for every sample. That is how DINO-WM gets proprioception and RoboJEPA gets states and embodiment ids:
 
 ```python
 planner(model, z, goal, states=env.state[:, None], embodiment=ids)
@@ -85,6 +87,8 @@ from torch_world.planning import MPPI
 planner = MPPI(horizon=3, action_dim=2)                          # the paper's settings
 plan = planner(model, model.encode(obs[:, None]), explore=True)  # (B, horizon, action_dim), in [-1, 1]
 ```
+
+For goal planning with multiple context frames, pass `past_actions` with shape `(B, T0 - 1, A)` as for CEM. MPPI excludes nonfinite values from its weights and raises `ValueError` if a batch element has no finite candidates.
 
 `MPPI` remembers its last mean and starts the next call from it, shifted by one step: call `planner.reset()` between episodes. `explore=True` adds noise with the final std, as when collecting data.
 

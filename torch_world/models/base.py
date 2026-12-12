@@ -37,6 +37,11 @@ class WorldModel(nn.Module):
 
     def rollout(self, z: Tensor, actions: Tensor, **cond) -> Tensor:
         """Unroll from ``T0`` context latents with ``T >= T0`` actions; returns ``T + 1`` latents."""
+        if self.history == 1:
+            frames = [z]
+            for t in range(z.size(1) - 1, actions.size(1)):
+                frames.append(self.predict(frames[-1][:, -1:], actions[:, t : t + 1], **cond))
+            return torch.cat(frames, dim=1)
         for t in range(z.size(1), actions.size(1) + 1):
             s = slice(max(0, t - self.history) if self.history else 0, t)
             z = torch.cat([z, self.predict(z[:, s], actions[:, s], **cond)[:, -1:]], dim=1)

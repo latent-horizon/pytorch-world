@@ -1,7 +1,7 @@
 import torch
 from torch import Tensor
 
-from torch_world.planning.cem import fp32_cost
+from torch_world.planning.cem import _context_actions, fp32_cost
 
 
 class MPPI:
@@ -50,6 +50,7 @@ class MPPI:
         goal: Tensor | None = None,
         generator: torch.Generator | None = None,
         explore: bool = False,
+        past_actions: Tensor | None = None,
     ) -> Tensor:
         """Plan ``(B, horizon, action_dim)`` from the context latents ``z`` ``(B, T0, ...)``.
 
@@ -62,6 +63,7 @@ class MPPI:
         if goal is None:
             z = z[:, -1].repeat_interleave(S, dim=0)
         else:
+            past = _context_actions(z, past_actions, A, S)
             z, goal = z.repeat_interleave(S, dim=0), goal.repeat_interleave(S, dim=0)
         actions = z.new_empty(B, S, H, A, dtype=torch.float32)
         if P:
@@ -76,20 +78,30 @@ class MPPI:
             mean[:, :-1] = self.mean[:, 1:]
         std = torch.full_like(mean, self.max_std)
         batch = torch.arange(B, device=z.device)[:, None]
+        invalid_batches = []
         for _ in range(self.iterations):
             noise = torch.randn(B, S - P, H, A, device=z.device, generator=generator)
             actions[:, P:] = (mean[:, None] + std[:, None] * noise).clamp(-1, 1)
             if goal is None:
                 value = model.estimate_value(z, actions.flatten(0, 1).to(z.dtype)).float()
             else:
-                value = -fp32_cost(model, model.rollout(z, actions.flatten(0, 1).to(z.dtype)), goal)
-            value = value.nan_to_num(0).view(B, S)
-            elite_value, idx = value.topk(self.num_elites, dim=1)
-            elites = actions[batch, idx]
-            score = (self.temperature * (elite_value - elite_value.max(1, keepdim=True).values)).exp()
-            score = (score / score.sum(1, keepdim=True))[..., None, None]
+                sequence = actions.flatten(0, 1).to(z.dtype)
+                if past.size(1):
+                    sequence = torch.cat([past, sequence], dim=1)
+                value = -fp32_cost(model, model.rollout(z, sequence), goal)
+            value = value.view(B, S)
+            finite = value.isfinite()
+            elite_value, idx = value.masked_fill(~finite, -torch.inf).topk(self.num_elites, dim=1)
+            invalid = ~elite_value.isfinite()
+            invalid_batches.append(invalid[:, 0])
+            elites = actions[batch, idx].masked_fill(invalid[..., None, None], 0)
+            logits = self.temperature * (elite_value - elite_value[:, :1])
+            logits = logits.masked_fill(invalid, -torch.inf).masked_fill(invalid[:, :1], 0)
+            score = logits.softmax(1)[..., None, None]
             mean = (score * elites).sum(1)
             std = (score * (elites - mean[:, None]).square()).sum(1).sqrt().clamp(self.min_std, self.max_std)
+        if torch.stack(invalid_batches).any():
+            raise ValueError("MPPI needs at least one finite candidate per batch element")
         self.mean = mean
 
         choice = torch.multinomial(score[..., 0, 0], 1, generator=generator)
