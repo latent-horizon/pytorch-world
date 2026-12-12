@@ -95,7 +95,10 @@ class HierarchicalPlanner:
         self.calls, self.subgoals = 0, None
 
     def reset(self):
-        self.calls = 0
+        self.calls, self.subgoals = 0, None
+        for planner in (self.high, self.low):
+            if hasattr(planner, "reset"):
+                planner.reset()
 
     def horizon(self) -> int:
         if self.shrink_every is None:

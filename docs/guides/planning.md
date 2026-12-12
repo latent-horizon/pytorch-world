@@ -88,9 +88,9 @@ planner = MPPI(horizon=3, action_dim=2)                          # the paper's s
 plan = planner(model, model.encode(obs[:, None]), explore=True)  # (B, horizon, action_dim), in [-1, 1]
 ```
 
-For goal planning with multiple context frames, pass `past_actions` with shape `(B, T0 - 1, A)` as for CEM. MPPI excludes nonfinite values from its weights and raises `ValueError` if a batch element has no finite candidates.
+For goal planning with multiple context frames, pass `past_actions` with shape `(B, T0 - 1, A)` as for CEM. MPPI excludes a sequence if its score or any action component is nonfinite. It raises `ValueError` if a batch element has no valid candidates.
 
-`MPPI` remembers its last mean and starts the next call from it, shifted by one step: call `planner.reset()` between episodes. `explore=True` adds noise with the final std, as when collecting data.
+`MPPI` remembers its last mean and starts the next call from it, shifted by one step: call `planner.reset()` between episodes. `explore=True` adds noise with the final std, as when collecting data. For a `HierarchicalPlanner`, calling `reset()` clears cached subgoals and resets both child planners when they support it.
 
 ## Mixed precision
 

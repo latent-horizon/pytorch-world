@@ -189,3 +189,33 @@ def test_single_frame_rollout_keeps_gradients_and_joins_once(monkeypatch):
     assert rollout.flatten().tolist() == [0, 0, 1, 2, 3]
     assert actions.grad.flatten().tolist() == [0, 1, 1, 1]
     assert len(calls) == 1
+
+
+def test_mppi_rejects_nonfinite_prior_actions_even_with_finite_scores():
+    class Prior(Integrator):
+        def pi(self, z):
+            return z.new_tensor([0.25, torch.nan]).expand(len(z), -1), {}
+
+        def estimate_value(self, z, actions):
+            return -(actions[:, 0, 0] - 0.25).abs()
+
+    planner = MPPI(2, 2, num_samples=8, num_elites=1, num_pi_trajs=2, iterations=1)
+    plan = planner(Prior(), torch.zeros(2, 1, 2), generator=torch.Generator().manual_seed(0))
+    assert plan.isfinite().all() and planner.mean.isfinite().all()
+
+
+def test_single_frame_rollout_preserves_autocast_promotion():
+    class Shifted(LinearIntegrator):
+        history = 1
+
+        def predict(self, z, actions):
+            return super().predict(z - 0.999, actions)
+
+    model = Shifted(1, 1)
+    z, actions = torch.full((1, 1, 1), 2.0), torch.zeros(1, 2, 1)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        expected = z
+        for action in actions.split(1, dim=1):
+            expected = torch.cat([expected, model.predict(expected[:, -1:], action)], dim=1)
+        actual = model.rollout(z, actions)
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)

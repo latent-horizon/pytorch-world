@@ -40,7 +40,10 @@ class WorldModel(nn.Module):
         if self.history == 1:
             frames = [z]
             for t in range(z.size(1) - 1, actions.size(1)):
-                frames.append(self.predict(frames[-1][:, -1:], actions[:, t : t + 1], **cond))
+                pred = self.predict(frames[-1][:, -1:], actions[:, t : t + 1], **cond)
+                if pred.dtype != frames[-1].dtype:
+                    pred = pred.to(torch.promote_types(frames[-1].dtype, pred.dtype))
+                frames.append(pred)
             return torch.cat(frames, dim=1)
         for t in range(z.size(1), actions.size(1) + 1):
             s = slice(max(0, t - self.history) if self.history else 0, t)

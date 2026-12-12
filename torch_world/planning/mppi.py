@@ -90,7 +90,7 @@ class MPPI:
                     sequence = torch.cat([past, sequence], dim=1)
                 value = -fp32_cost(model, model.rollout(z, sequence), goal)
             value = value.view(B, S)
-            finite = value.isfinite()
+            finite = value.isfinite() & actions.isfinite().all(dim=(2, 3))
             elite_value, idx = value.masked_fill(~finite, -torch.inf).topk(self.num_elites, dim=1)
             invalid = ~elite_value.isfinite()
             invalid_batches.append(invalid[:, 0])
