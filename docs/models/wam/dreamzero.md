@@ -80,6 +80,7 @@ What keeps it efficient as clips get longer and larger:
 - **Precision.** DDP trains under bf16 autocast. FSDP2 keeps fp32 master weights and computes in bf16, reducing gradients in fp32.
 - **Effective batch.** The global batch is `batch_size * accumulate * world_size`. Gradient synchronization is skipped on all but the last micro-batch.
 - **Checkpoints.** Checkpoints hold the full, unsharded state, so a run can resume on a different number of GPUs. The frozen VAE is never part of the trained model or its checkpoints.
+- **Resuming training.** With the same data, seed, batch settings, learning rate schedule and GPU count, a restart restores the position in the shuffled epoch and each rank’s PyTorch random state. With a different GPU count, the sampler rounds the consumed clip count up to a multiple of the new rank count and drops incomplete batches. Older checkpoints infer the position from the update count and current batch settings.
 
 `prepare` and `evaluate` use `RobotCube`. For other data, write shards with `latents` `(N, 1 + num_chunks * chunk_frames, C, h, w)`, `actions` `(N, num_chunks * chunk_actions, A)`, optionally `goal` `(N, C, h, w)` and `states` `(N, num_chunks, S)`, plus a `config.json` with `latent_channels`, `latent_size`, `action_dim`, `chunk_frames`, `chunk_actions` and `num_chunks`.
 
