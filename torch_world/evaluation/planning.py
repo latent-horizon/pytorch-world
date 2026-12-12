@@ -56,9 +56,10 @@ class GoalReaching:
         for name, success in self.success.items():
             row = {"success": metrics.success_rate(success)}
             if name in self.reached:
-                first = metrics.first_success(self.reached[name])
-                row["reached"] = (first >= 0).float().mean().item()
-                row["steps"] = first[first >= 0].float().mean().item() if (first >= 0).any() else float("nan")
+                first = metrics.first_success(self.reached[name][:, 1:])
+                hit = first >= 0
+                row["reached"] = hit.float().mean().item()
+                row["steps"] = (first[hit] + 1).float().mean().item()
             row["final distance"] = self.distances[name][:, -1].median().item()
             row["progress"] = metrics.progress(self.distances[name]).nanmedian().item()
             if name in self.positions and self.goals is not None:
