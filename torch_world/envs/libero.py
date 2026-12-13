@@ -50,15 +50,24 @@ class LIBERO(MujocoLanes):
         self.instruction = tasks.get_task(task_id).language
         self._initial_states = tasks.get_task_init_states(task_id)
         self._streams = NumpyStreams(batch_size)
-        self._build(
-            lambda: ControlEnv(
+        self._scene_option = self.mujoco.MjvOption()
+        self._scene_option.geomgroup[:2] = (0, 1)
+        self._start_site_rgba = [None] * batch_size
+
+        def make():
+            lane = len(self.envs)
+            self._streams.seed(lane, lane)
+            return self._streams.call(
+                lane,
+                ControlEnv,
                 bddl_file_name=tasks.get_task_bddl_file_path(task_id),
                 use_camera_obs=False,
                 has_offscreen_renderer=False,
                 hard_reset=False,
                 ignore_done=True,
             )
-        )
+
+        self._build(make)
         self._bounds(*self.envs[0].env.action_spec)
         self.reset(seed=0)
 
@@ -77,8 +86,20 @@ class LIBERO(MujocoLanes):
         env.robots[0].gripper.current_action.fill(0)
         index = np.random.default_rng(seed).integers(len(self._initial_states))
         env.set_init_state(self._initial_states[index])
+        self._start_site_rgba[lane] = env.sim.model.site_rgba.copy()
         return self._state(lane)
 
     def _step_lane(self, lane, action):
         _, reward, success, _ = self.envs[lane].step(action)
         return self._state(lane), reward, success, False, success
+
+    def render_goal_frame(self):
+        colors = [env.sim.model.site_rgba for env in self.envs]
+        current = [rgba.copy() for rgba in colors]
+        try:
+            for rgba, start in zip(colors, self._start_site_rgba, strict=True):
+                rgba[:] = start
+            return super().render_goal_frame()
+        finally:
+            for rgba, saved in zip(colors, current, strict=True):
+                rgba[:] = saved

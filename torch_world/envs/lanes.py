@@ -32,6 +32,7 @@ class MujocoLanes(BenchmarkEnv):
 
     suite = "upstream"
     has_success = True
+    _scene_option = None
 
     def __init__(self, batch_size, size, device, *, observation, camera, flip=False, quality, render_size):
         if observation not in ("state", "rgb"):
@@ -80,7 +81,7 @@ class MujocoLanes(BenchmarkEnv):
                 buffer.offwidth, buffer.offheight = max(buffer.offwidth, size), max(buffer.offheight, size)
                 self._renderers[lane, size] = self.mujoco.Renderer(model, size, size)
             renderer = self._renderers[lane, size]
-            renderer.update_scene(data, self.camera)
+            renderer.update_scene(data, self.camera, scene_option=self._scene_option)
             image = renderer.render()
             frames.append(image[::-1] if self.flip else image)
         return torch.from_numpy(np.stack(frames)).permute(0, 3, 1, 2).contiguous()
@@ -134,7 +135,7 @@ class MujocoLanes(BenchmarkEnv):
         self.transition = Transition(
             reward,
             self.transition.terminated | terminated,
-            self.transition.truncated | truncated | ((self.elapsed >= self.max_episode_steps) & active),
+            self.transition.truncated | truncated | ((self.elapsed >= self.max_episode_steps) & active & ~terminated),
             success.clone() if self.has_success else None,
         )
         return self.render()
