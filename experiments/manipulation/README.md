@@ -23,7 +23,7 @@ python search.py                        # search.csv: predicted against reached 
 python oracle.py                        # oracle_cost.csv: oracle steps and goal cost on OGBench's own cube goals
 python compare.py train --task cube-single --method dinowm-proprio    # also dinowm, lewam; cube-double
 python compare.py evaluate --task cube-single --method lewam          # also robojepa, dinowm, dinowm-proprio
-python compare.py aggregate             # compare.csv
+python compare.py aggregate             # compare.csv and figures/success.png
 python run.py grid --smoke              # a tiny run that checks the pipeline
 modal run --detach modal_ogbench.py     # the OGBench cells on Modal A100s; see its docstring
 ```

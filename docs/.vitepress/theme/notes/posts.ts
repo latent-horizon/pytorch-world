@@ -1,14 +1,14 @@
 import golfHoles from '../../../../experiments/minigolf/figures/holes.png'
 import latentMaps from '../../../../experiments/regularizers/figures/latent_maps.png'
-import manipulation from '../../../../experiments/manipulation/figures/held_out.png'
+import manipulation from '../../../../experiments/manipulation/figures/success.png'
 
 export const POSTS = [
   {
     slug: 'manipulation',
     date: 'December 2026',
-    title: 'What a manipulation world model learns, and how far it plans',
+    title: 'How often a manipulation world model reaches its goal',
     summary:
-      'One RoboJEPA recipe on eight OGBench, RoboCasa and RoboDojo tasks. It learns what the actions do, and once the planner stays near the data it reaches 91% of cube goals 25 steps away; the OGBench benchmark goals, as close but with the arm at rest in the goal image, stay at 0% for every planner.',
+      'RoboJEPA, DINO-WM, DINO-WM with joint state and LeWAM on OGBench cubes. With a planner they reach 88% to 94% of goals 25 steps ahead, and joint state lifts two-cube goals to 91%; the OGBench benchmark goals, as close but drawn with the arm at rest, stay at 0%.',
     image: manipulation,
     tags: ['JEPA', 'manipulation', 'planning']
   },
