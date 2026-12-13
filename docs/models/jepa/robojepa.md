@@ -30,6 +30,8 @@ actions = planner(model, z[:, :1], goal, states=states[:, :1], embodiment=ids)
 
 `forward` accepts precomputed features. For T frames, supply T − 1 actions, optionally followed by a padding action. Autoregressive loss covers up to `rollout_steps` available transitions. During rollouts, states past the given ones repeat the last known state. `cost` is L1.
 
+To start CEM from a demonstration, pass `initial_mean` to the planner with shape `(B, horizon, action_dim)`. Set `keep_mean=True` on `CEM` to include the current mean among the candidates at every iteration.
+
 ## Reference
 
 Arguments and methods: [`RoboJEPA`](../../api/models.md#torch_world.models.RoboJEPA), [`EmbodimentLinear`](../../api/models.md#torch_world.models.jepa.EmbodimentLinear) in the API reference.

@@ -49,6 +49,7 @@ class CEM:
         goal: Tensor,
         past_actions: Tensor | None = None,
         generator: torch.Generator | None = None,
+        initial_mean: Tensor | None = None,
         **cond,
     ) -> Tensor:
         """Plan ``(B, horizon, action_dim)`` from context latents ``z`` ``(B, T0, ...)`` toward ``goal`` ``(B, ...)``.
@@ -57,7 +58,14 @@ class CEM:
         batch dim are forwarded to ``model.rollout``.
         """
         B, S, T0 = z.size(0), self.num_samples, z.size(1)
-        mean = z.new_zeros(B, self.horizon, self.action_dim, dtype=torch.float32)
+        shape = (B, self.horizon, self.action_dim)
+        if initial_mean is not None and initial_mean.shape != shape:
+            raise ValueError(f"Expected initial_mean of shape {shape}")
+        mean = (
+            z.new_zeros(shape, dtype=torch.float32)
+            if initial_mean is None
+            else initial_mean.to(z.device, torch.float32)
+        )
         std = torch.full_like(mean, self.std)
         past = _context_actions(z, past_actions, self.action_dim, S)
         batch = torch.arange(B, device=z.device)[:, None]

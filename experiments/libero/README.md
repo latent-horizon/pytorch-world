@@ -2,9 +2,34 @@
 
 This experiment trains a separate policy per task and evaluates all five policies from the same three saved starts. Each row of [results.csv](results.csv) gives the step limit, reset seeds, training demonstration indices and count of successful starts per model. The benchmark counts a start once if LIBERO reports success during an active step, including the last allowed step.
 
-## Results
+## Training budget pilot
 
-The Modal CPU run covered 130 tasks and 390 starts per model. Each start has equal weight, so LIBERO-90 contributes 270 of the 390 starts.
+The pilot covers tasks 0 and 1 in each suite, with the same three starts per task, 16 demonstrations and batch size of 32. Each row of the comparison uses checkpoints from a single training run per task on Modal CPUs with PyTorch 2.8 and three Torch threads. Evaluation uses a separate random stream at each checkpoint. [pilot.csv](pilot.csv) records success and episode length for each run. The numeric suffix is the number of offline updates.
+
+| Policy | Earlier 400 | Pilot 400 | Pilot 2,000 | Pilot 10,000 |
+| --- | ---: | ---: | ---: | ---: |
+| LeWAM | 6 (20.0%) | 10 (33.3%) | 12 (40.0%) | 9 (30.0%) |
+| RoboJEPA | 13 (43.3%) | 7 (23.3%) | 11 (36.7%) | 10 (33.3%) |
+| DreamerV3 | 3 (10.0%) | 5 (16.7%) | 9 (30.0%) | 8 (26.7%) |
+
+Each cell counts successes out of 30. Online DreamerV3 solved 0 (0.0%) after 150 additional updates. The earlier behavior cloning and nearest-neighbor controls solved 8 (26.7%) and 19 (63.3%) on these same starts.
+
+All three models achieved their highest pilot success rate at 2,000 updates. Compared with the earlier 400-update policies, LeWAM and DreamerV3 each solved six additional starts at 2,000 and retained every previous success. RoboJEPA gained six starts and lost eight. Online training lost all eight offline DreamerV3 successes at 10,000 updates.
+
+A disconnected first run finished the 400 and 2,000 evaluations. Its `interrupted_` columns are retained separately in [pilot.csv](pilot.csv). The table uses only the complete run. The same reset hashes and training seed produced different outcomes across Modal workers. At 400 and 2,000 updates respectively, RoboJEPA changed on four and seven starts, DreamerV3 changed on one at each budget, and LeWAM matched on all starts. A single success moves the rate by 3.3 percentage points.
+
+### Pilot changes
+
+- **LeWAM** samples through the last real transition. Following the [reference dataset](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/lewam/train/datasets.py#L286-L303), it masks padding in both action and state prediction losses. The initial camera view selects the closest demonstration by cosine similarity of mean-centered, pooled images. Its terminal image and joint state remain the goal for that episode.
+- **RoboJEPA** encodes 112 × 112 views with frozen DINOv2 ViT-S/14 and pools the 8 × 8 patch grid to 4 × 4. The top-ranked demonstration plan initializes [CEM](https://github.com/facebookresearch/robo_jepa/blob/f93106f5f4a451fd526d51778aa8ab7c852eb824/docs/planning.md#L23-L33). Each of three iterations uses 32 candidates and six elites, starting with a standard deviation of 0.04. The final plan keeps the recorded gripper commands and limits each arm correction to ±0.08.
+- **DreamerV3** learns a convolutional encoder and decoder for 64 × 64 RGB alongside the joint state. It uses 15 imagined steps and a [replay value loss](https://github.com/danijar/dreamerv3/blob/e01491fad6434b2245a3b8ca201dd7faedcc458c/dreamerv3/agent.py#L218-L234) weighted by 0.3. Offline training retains the imitation and reward weighting below.
+- **Online DreamerV3** starts from the 10,000-update checkpoint. It samples actions on three distinct saved training starts outside the evaluation set (seeds 0, 1 and 2, indices 42, 23 and 41). After each episode it makes 50 updates from the collected episodes using the model and actor-critic losses without imitation. Partial chunks retain executed actions and zero-fill unused controls. Time limits allow bootstrapping. Only the subsequent evaluation on the original starts contributes to `dreamerv3_online`.
+
+These are small LIBERO adaptations. The pilot changes several components together and cannot attribute gains to individual changes or reproduce the papers’ scores.
+
+## Full benchmark at 400 updates
+
+The earlier Modal CPU run at commit `aad7518` covered 130 tasks and 390 starts per model. Each start has equal weight, so LIBERO-90 contributes 270 of the 390 starts.
 
 | Suite | Starts | LeWAM | RoboJEPA | DreamerV3 | Behavior cloning | Nearest |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -21,7 +46,7 @@ Nearest retrieval solved 222 starts. RoboJEPA solved 63 starts that nearest retr
 
 [episodes.csv](episodes.csv) has one row per task and seed. `index` identifies the saved initial state. `start` and `settled` are the first 16 hex digits of SHA-256 over the state observation (`obs.numpy().tobytes()`) before and after the five zero actions used by [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/8f1084e3132a39270c3a13ebe37270a43ece2a01/libero/lifelong/metric.py#L117-L124). The new runs check both hashes and reject already-solved starts. Each model column records success as 0 or 1. Its `_steps` column counts policy actions through success or the step limit (`cap`), excluding settling.
 
-The unprefixed columns give the current results. The earlier runs started directly from the saved state. They use the same seeds but different first policy observations.
+The unprefixed columns give the full benchmark results. The earlier runs started directly from the saved state. They use the same seeds but different first policy observations.
 
 | Prefix | Earlier configuration |
 | --- | --- |
@@ -39,9 +64,9 @@ Use a separate Python 3.11 environment with `pip install -e . hf-libero==0.1.6 h
 python -m experiments.libero.run LIBERO/goal/0 lewam libero_goal/open_the_middle_drawer_of_the_cabinet_demo.hdf5
 ```
 
-Choose `lewam`, `robojepa`, `dreamerv3`, `bc` or `nearest`. RoboJEPA downloads DINOv2 ViT-S/14 through Torch Hub. Use `--updates 1` for a smoke test. The four learned policies use 400 updates and batches of 32. The nearest-neighbor control needs no training. Each policy executes four actions before observing again. The simulator reports task success independently of training losses and predicted rewards.
+Choose `lewam`, `robojepa`, `dreamerv3`, `bc` or `nearest`. RoboJEPA downloads DINOv2 ViT-S/14 through Torch Hub. Use `--updates 1` for a smoke test or `--updates 400 2000 10000` for the pilot checkpoints. Add `--online-updates-per-episode 50` to the DreamerV3 command to evaluate online fine-tuning after the last checkpoint. The default is 400 updates. The nearest-neighbor control needs no training. Each policy executes four actions before observing again. The simulator reports task success independently of training losses and predicted rewards.
 
-## Protocol
+## Full benchmark protocol
 
 LIBERO records the camera and robot joints after an action. The loader keeps all frames and discards the first control, reward and done flag. Every sampled transition stays inside its demonstration. Demo 8 is reserved for diagnostics. The training list excludes demos whose initial state is closest in Euclidean distance to one of the evaluation starts among LIBERO's saved states. This is an approximate filter because the recording starts after the simulator settles.
 

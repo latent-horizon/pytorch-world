@@ -230,7 +230,8 @@ def test_libero_dreamer_replans_with_training_context(policy_env):
         for i in range(4):
             policy_env.envs[0].sim.data.qpos.fill(i)
             actions.append(torch.cat([policy(None) for _ in range(4)], dim=1))
-        obs = torch.zeros(1, 3, 201)
+        obs = torch.zeros(1, 3, 3 * 64 * 64 + 9)
+        obs[..., :-9] = -0.5 / 8
         obs[..., -9:] = torch.arange(1, 4)[:, None]
         posterior = model.encode(obs, torch.stack(actions[1:3], 1))
         torch.testing.assert_close(actions[-1], model.act(posterior[:, -1]))
@@ -280,3 +281,158 @@ def test_libero_lewam_masks_only_missing_history(policy_env, monkeypatch):
     policy.reset()
     policy(None)
     assert masks[-1] == [True, True, False]
+
+
+def test_lewam_partial_window_stays_in_demo():
+    from experiments.libero.run import lewam_window
+
+    frames, actions, valid = lewam_window(torch.tensor([3, 7]), torch.tensor([0, 1]), torch.tensor([4, 9]))
+    assert frames.tolist() == [[4, 4, 4, 4], [8, 9, 9, 9]]
+    assert actions.tolist() == [[3, 3, 3, 3], [6, 7, 7, 7]]
+    assert valid.tolist() == [[True, False, False, False], [True, True, False, False]]
+
+
+def test_lewam_selects_goal_using_initial_view():
+    from experiments.libero.run import SceneGoals
+
+    views = torch.zeros(2, 3, 64, 64)
+    views[1, :, :32] = 1
+    goals = SceneGoals(views, torch.tensor([[1.0], [2.0]]))
+    assert goals(views[1:]).item() == 2
+    assert goals(views[:1]).item() == 2
+    goals.reset()
+    assert goals(views[:1]).item() == 1
+
+
+def test_libero_model_upgrades():
+    from experiments.libero.run import build_model
+
+    model = build_model("dreamerv3", None, None)
+    assert model.horizon == 15 and model.replay_coef == 0.3
+    assert any(isinstance(m, nn.Conv2d) for m in model.encoder.modules())
+    robo = build_model("robojepa", None, Encoder())
+    assert robo.encode(torch.rand(1, 1, 3, 112, 112)).shape[-3:-1] == (4, 4)
+
+
+def test_libero_checkpoints_preserve_training_rng():
+    from experiments.libero.run import train, train_checkpoints
+
+    demo = {"actions": torch.randn(1, 12, 7), "states": torch.randn(1, 13, 9), "observations": torch.zeros(1, 13)}
+    expected, _, direct = train("bc", [demo], 3)
+    checkpoints = train_checkpoints("bc", [demo], [1, 3])
+    first, _, losses = next(checkpoints)
+    assert not first.training and len(losses) == 1
+    torch.manual_seed(42)
+    last, _, actual = next(checkpoints)
+    assert actual == direct
+    torch.testing.assert_close(last.state_dict(), expected.state_dict())
+
+
+def test_libero_demo_refinement_bounds_arm_and_preserves_gripper():
+    from experiments.libero.run import DemoPlanner
+
+    class Model:
+        def rollout(self, z, actions, states):
+            return actions
+
+        def cost(self, rollout, goal):
+            return rollout[:, 0, 0]
+
+    def refine(model, z, goal, initial_mean, states):
+        assert (initial_mean == -0.5).all()
+        assert (states[:, 0] == 0.5).all()
+        return torch.ones_like(initial_mean)
+
+    controls = torch.cat([torch.ones(4, 7), torch.full((4, 7), -0.5)])
+    planner = DemoPlanner(torch.zeros(10, 9), controls, [5, 5], refine)
+    result = planner(Model(), torch.zeros(1, 1, 1), None, torch.full((1, 3, 9), 0.5)).reshape(16, 7)
+    torch.testing.assert_close(result[:, :6], torch.full((16, 6), -0.42))
+    assert (result[:, -1] == -0.5).all()
+
+
+def test_libero_online_seeds_exclude_held_out_indices():
+    from experiments.libero.run import online_seeds
+
+    def indices(seeds):
+        return {np.random.default_rng(seed).integers(6) for seed in seeds}
+
+    evaluation = [1000, 1001, 1002]
+    training = online_seeds(6, evaluation)
+    assert len(training) == len(indices(training)) == 3
+    assert indices(training).isdisjoint(indices(evaluation))
+    with pytest.raises(ValueError, match="starts"):
+        online_seeds(3, evaluation)
+
+
+@pytest.mark.parametrize("success", [False, True])
+def test_libero_online_chunks_stop_and_bootstrap_timeouts(policy_env, success):
+    from experiments.libero.run import Policy, build_model, online_episode
+    from torch_world.envs.benchmark import Transition
+
+    executed = []
+
+    def step(action):
+        executed.append(action)
+        policy_env.envs[0].sim.data.qpos.fill(len(executed))
+        final = len(executed) == 6
+        policy_env.transition = Transition(
+            torch.tensor([float(success and final)]),
+            torch.tensor([success and final]),
+            torch.tensor([not success and final]),
+        )
+
+    policy_env.reset = lambda seed: None
+    policy_env.step = step
+    model = build_model("dreamerv3", None, None).eval()
+    policy = Policy(model, (torch.zeros(9), torch.ones(9), None), policy_env)
+    obs, actions, rewards, terminated = online_episode(policy, 42)
+    assert len(executed) == 6
+    assert obs[:, -1].tolist() == [0, 4, 6]
+    assert rewards.tolist() == [0, float(success)]
+    assert terminated.tolist() == [False, success]
+    torch.testing.assert_close(actions.reshape(-1, 7)[:6], torch.cat(executed))
+    assert not actions[-1, 14:].any()
+
+
+def test_libero_online_updates_use_separate_training_episodes():
+    pytest.importorskip("libero")
+    from experiments.libero.run import build_model, evaluate, finetune_online
+    from torch_world.envs import make
+
+    model = build_model("dreamerv3", None, None).eval()
+    targets = (torch.zeros(9), torch.ones(9), None)
+    before = model.actor[-1].weight.detach().clone()
+    seeds = [1000, 1001, 1002]
+    with make("LIBERO/goal/0", render_size=64, max_episode_steps=5) as env:
+        finetune_online(env, model, targets, seeds, 1)
+        assert not model.training
+        assert not torch.equal(model.actor[-1].weight, before)
+        scores = evaluate(env, model, targets, seeds)
+        assert scores["lengths"].tolist() == [5, 5, 5]
+
+
+def test_libero_pilot_matches_paired_starts():
+    import csv
+    from pathlib import Path
+
+    folder = Path(__file__).resolve().parents[1] / "experiments" / "libero"
+    with (folder / "episodes.csv").open() as file:
+        starts = {
+            (row["task"], row["seed"]): row for row in csv.DictReader(file) if int(row["task"].split("/")[-1]) < 2
+        }
+    with (folder / "pilot.csv").open() as file:
+        pilot = list(csv.DictReader(file))
+    assert len(pilot) == len(starts) == 30
+    policies = [f"{name}_{steps}" for name in ("lewam", "robojepa", "dreamerv3") for steps in (400, 2000, 10000)]
+    policies.extend(
+        f"interrupted_{name}_{steps}" for name in ("lewam", "robojepa", "dreamerv3") for steps in (400, 2000)
+    )
+    for row in pilot:
+        reference = starts.pop((row["task"], row["seed"]))
+        for key in ("start", "settled", "index", "cap"):
+            assert row[key] == reference[key]
+        for policy in [*policies, "dreamerv3_online"]:
+            assert row[policy] in {"0", "1"}
+            steps = int(row[f"{policy}_steps"])
+            assert 0 < steps <= int(row["cap"])
+            assert row[policy] == "1" or steps == int(row["cap"])

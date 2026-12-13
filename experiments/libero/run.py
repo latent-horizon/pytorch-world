@@ -1,3 +1,4 @@
+import numpy as np
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -6,8 +7,9 @@ from torch_world.datasets.images import resize_images
 from torch_world.evaluation import benchmark
 from torch_world.losses import SIGReg
 from torch_world.models import DreamerV3, LeWAM, RoboJEPA
+from torch_world.models.dreamer import conv_decoder, conv_encoder
 from torch_world.nn import CLSEncoder, PatchTokens
-from torch_world.planning import RecedingHorizon
+from torch_world.planning import CEM, RecedingHorizon
 
 
 def sample_windows(lengths, steps, batch_size, terminal=0):
@@ -50,9 +52,57 @@ def augment(pixels):
     return (pixels * gain).clamp(0, 1)
 
 
+def lewam_window(frame, episode, goal):
+    future = frame[:, None] + torch.arange(1, 5)
+    valid = future <= goal[:, None]
+    future = future.minimum(goal[:, None])
+    return future, future - 1 - episode[:, None], valid
+
+
+class SceneGoals:
+    def __init__(self, starts, goals):
+        self.starts = self._features(starts)
+        self.goals = goals
+        self.reset()
+
+    @staticmethod
+    def _features(images):
+        features = F.avg_pool2d(images, 4).flatten(1)
+        return F.normalize(features - features.mean(-1, keepdim=True))
+
+    def reset(self):
+        self.selected = None
+
+    def __call__(self, current):
+        if self.selected is None:
+            scores = self._features(current) @ self.starts.T
+            self.selected = self.goals[scores.argmax(-1)]
+        return self.selected
+
+
 def dreamer_input(pixels, states):
-    pooled = F.avg_pool2d(pixels.reshape(-1, 3, 64, 64), 8).reshape(*states.shape[:-1], 192)
-    return torch.cat([pooled - pooled.mean(-1, keepdim=True), states], -1)
+    return torch.cat([(pixels.flatten(-3) - 0.5) / 8, states], -1)
+
+
+class DreamerEncoder(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.visual = conv_encoder(depth=4)
+        self.project = nn.Sequential(nn.Linear(512 + 9, 128), nn.LayerNorm(128), nn.SiLU())
+
+    def forward(self, obs):
+        images = obs[:, :-9].reshape(-1, 3, 64, 64) * 8 + 0.5
+        return self.project(torch.cat([self.visual(images), obs[:, -9:]], -1))
+
+
+class DreamerDecoder(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.visual = conv_decoder(128, depth=4)
+        self.state = nn.Linear(128, 9)
+
+    def forward(self, z):
+        return dreamer_input(self.visual(z), self.state(z))
 
 
 class BehaviorCloning(nn.Module):
@@ -67,7 +117,8 @@ class BehaviorCloning(nn.Module):
 
 
 class DemoPlanner:
-    def __init__(self, states, actions, lengths):
+    def __init__(self, states, actions, lengths, cem=None):
+        self.cem = cem
         histories, plans, poses = [], [], []
         for q, a in zip(states.split(lengths), actions.split([n - 1 for n in lengths]), strict=True):
             t = torch.arange(len(a) - 3)[:, None]
@@ -93,17 +144,26 @@ class DemoPlanner:
         poses = history[:, -1:] + (poses - poses[:, :1])
         rollout = model.rollout(z.expand(len(ids), *z.shape[1:]), self.controls[ids], states=poses)
         score = model.cost(rollout, goal) + 0.1 * distance
-        return self.controls[ids[score.argmin()]][None]
+        best = score.argmin()
+        seed = self.controls[ids[best]][None]
+        if self.cem is None:
+            return seed
+        plan = self.cem(model, z, goal, initial_mean=seed, states=poses[best][None])
+        refined = seed + (plan - seed).clamp(-0.08, 0.08)
+        refined[..., 6::7] = seed[..., 6::7]
+        return refined.clamp(-1, 1)
 
 
 class PooledPatches(nn.Module):
     def __init__(self, backbone):
         super().__init__()
-        self.encoder = PatchTokens(backbone, size=56, normalize=True)
+        self.encoder = PatchTokens(backbone, size=112, normalize=True)
 
     def forward(self, x):
         tokens = self.encoder(x)
-        return tokens.reshape(len(x), 2, 2, 2, 2, -1).mean((2, 4)).flatten(1, 2)
+        side = int(tokens.size(1) ** 0.5)
+        grid = tokens.transpose(1, 2).reshape(len(x), -1, side, side)
+        return F.adaptive_avg_pool2d(grid, 4).flatten(2).transpose(1, 2)
 
 
 def build_model(name, actions, backbone):
@@ -140,8 +200,8 @@ def build_model(name, actions, backbone):
     if name == "dreamerv3":
         model = DreamerV3(
             action_dim=28,
-            encoder=nn.Sequential(nn.Linear(201, 128), nn.LayerNorm(128), nn.SiLU()),
-            decoder=nn.Sequential(nn.Linear(128, 128), nn.SiLU(), nn.Linear(128, 201)),
+            encoder=DreamerEncoder(),
+            decoder=DreamerDecoder(),
             embed_dim=128,
             deter_dim=64,
             stoch=8,
@@ -150,7 +210,8 @@ def build_model(name, actions, backbone):
             num_bins=51,
             actor_grad="reinforce",
             soft_continuation=True,
-            horizon=5,
+            horizon=15,
+            replay_coef=0.3,
         )
         model.bins.copy_(torch.linspace(-1, 1, model.bins.numel()))
         return model
@@ -158,6 +219,22 @@ def build_model(name, actions, backbone):
 
 
 def train(name, episodes, updates, backbone=None):
+    return next(train_checkpoints(name, episodes, [updates], backbone))
+
+
+def optimize(model, optimizer, loss):
+    optimizer.zero_grad(set_to_none=True)
+    loss.backward()
+    dreaming = isinstance(model, DreamerV3)
+    norms = model.clip_grad_norm() if dreaming else [nn.utils.clip_grad_norm_(model.parameters(), 1.0)]
+    if not torch.isfinite(loss) or not all(torch.isfinite(v) for v in norms):
+        raise RuntimeError("Nonfinite loss or gradient")
+    optimizer.step()
+    if dreaming:
+        model.update_target()
+
+
+def train_checkpoints(name, episodes, budgets, backbone=None):
     torch.manual_seed(0)
     lengths = torch.tensor([d["observations"].size(1) for d in episodes])
     offsets = lengths.cumsum(0) - lengths
@@ -166,7 +243,11 @@ def train(name, episodes, updates, backbone=None):
     mean, std = states.mean(0), states.std(0).clamp_min(0.001)
     states = (states - mean) / std
     if name == "nearest":
-        return DemoPlanner(states, actions, lengths.tolist()), (mean, std, None), []
+        yield DemoPlanner(states, actions, lengths.tolist()), (mean, std, None), []
+        return
+    if not budgets or min(budgets) < 1:
+        raise ValueError("Training budgets must be positive")
+    last_update = max(budgets)
     model = build_model(name, actions, backbone)
     if name != "bc":
         pixels = torch.cat([d["observations"][0] for d in episodes]).float() / 255
@@ -185,21 +266,22 @@ def train(name, episodes, updates, backbone=None):
     )
     model.train()
     losses = []
-    for _ in range(updates):
-        start, episode = sample_windows(
-            lengths, 4 if name in ("lewam", "bc") else 12, 32, terminal=16 if dreaming else 0
-        )
+    steps = {"lewam": 1, "bc": 4}.get(name, 12)
+    for update in range(1, last_update + 1):
+        start, episode = sample_windows(lengths, steps, 32, terminal=16 if dreaming else 0)
         frame = offsets[episode] + start
         action = frame - episode
         if name in ("lewam", "bc"):
-            steps = start[:, None] + torch.tensor([-8, -4, 0])
-            history = steps.clamp_min(0) + offsets[episode, None]
-            controls = actions[action[:, None] + torch.arange(4)]
+            past = start[:, None] + torch.tensor([-8, -4, 0])
+            history = past.clamp_min(0) + offsets[episode, None]
             if name == "bc":
+                controls = actions[action[:, None] + torch.arange(4)]
                 loss = F.mse_loss(model(states[history]), controls.flatten(1))
             else:
                 goal = offsets[episode] + lengths[episode] - 1
-                frames = torch.cat([history, frame[:, None] + torch.arange(1, 5)], dim=1)
+                future, ids, valid = lewam_window(frame, episode, goal)
+                controls = actions[ids]
+                frames = torch.cat([history, future], dim=1)
                 views = augment(pixels[torch.cat([frames, goal[:, None]], dim=1)])
                 output = model(
                     views[:, :-1],
@@ -207,7 +289,9 @@ def train(name, episodes, updates, backbone=None):
                     states[frames],
                     goal_pixels=views[:, -1],
                     goal_states=states[goal],
-                    history_pad=steps < 0,
+                    history_pad=past < 0,
+                    action_valid=valid,
+                    state_valid=valid,
                 )
                 loss = output["loss"]
         else:
@@ -224,25 +308,24 @@ def train(name, episodes, updates, backbone=None):
             else:
                 view = darker if torch.rand(()) < 0.5 else features
                 loss = model(view[frames], controls, states[frames])["loss"]
-        optimizer.zero_grad(set_to_none=True)
-        loss.backward()
-        norms = model.clip_grad_norm() if dreaming else [nn.utils.clip_grad_norm_(model.parameters(), 1.0)]
-        if not torch.isfinite(loss) or not all(torch.isfinite(v) for v in norms):
-            raise RuntimeError("Nonfinite loss or gradient")
-        optimizer.step()
-        if dreaming:
-            model.update_target()
+        optimize(model, optimizer, loss)
         losses.append(loss.item())
-    model.eval()
-    if name == "robojepa":
-        targets = (Waypoints(features.split(lengths.tolist())), DemoPlanner(states, actions, lengths.tolist()))
-    elif name == "lewam":
-        with torch.no_grad():
-            last = lengths[0] - 1
-            targets = model.encode(pixels[last][None, None], states[last][None, None])[:, 0]
-    else:
+        if update not in budgets:
+            continue
+        model.eval()
         targets = None
-    return model, (mean, std, targets), losses
+        if name == "robojepa":
+            cem = CEM(4, 28, num_samples=32, num_elites=6, iterations=3, std=0.04, bounds=(-1, 1), keep_mean=True)
+            targets = (Waypoints(features.split(lengths.tolist())), DemoPlanner(states, actions, lengths.tolist(), cem))
+        elif name == "lewam":
+            with torch.no_grad():
+                last = offsets + lengths - 1
+                goals = model.encode(pixels[last, None], states[last, None])[:, 0]
+                targets = SceneGoals(pixels[offsets], goals)
+        with torch.random.fork_rng(devices=[]):
+            yield model, (mean, std, targets), losses.copy()
+        if update < last_update:
+            model.train()
 
 
 class Policy(RecedingHorizon):
@@ -262,25 +345,35 @@ class Policy(RecedingHorizon):
         self.actions = []
         if isinstance(self.model, RoboJEPA):
             self.waypoints.reset()
+        if isinstance(self.targets, SceneGoals):
+            self.targets.reset()
 
-    def _plan_chunk(self, observation):
+    def inputs(self):
         lane = self.env.envs[0]
         robot = lane.robots[0]
         indices = list(robot._ref_joint_pos_indexes) + list(robot._ref_gripper_joint_pos_indexes)
         state = torch.as_tensor(lane.sim.data.qpos[indices], dtype=torch.float32)
         q = ((state - self.mean) / self.std)[None]
-        if not isinstance(self.model, (BehaviorCloning, DemoPlanner)):
-            pixels = self.env.render_frame()
-            if pixels.shape[-2:] != (64, 64):
-                pixels = resize_images(pixels.movedim(1, -1), 64)
-            x = pixels.float() / 255
+        if isinstance(self.model, (BehaviorCloning, DemoPlanner)):
+            return None, q
+        pixels = self.env.render_frame()
+        size = 112 if isinstance(self.model, RoboJEPA) else 64
+        if pixels.shape[-2:] != (size, size):
+            pixels = resize_images(pixels.movedim(1, -1), size)
+        return pixels.float() / 255, q
+
+    def dreamer_action(self, obs, sample=False):
+        self.history = (self.history + [obs])[-3:]
+        actions = torch.stack(self.actions, 1) if self.actions else None
+        posterior = self.model.encode(torch.stack(self.history, 1), actions)
+        action = self.model.act(posterior[:, -1], sample=sample)
+        self.actions = (self.actions + [action])[-2:]
+        return action
+
+    def _plan_chunk(self, observation):
+        x, q = self.inputs()
         if isinstance(self.model, DreamerV3):
-            self.history = (self.history + [dreamer_input(x, q)])[-3:]
-            actions = torch.stack(self.actions, 1) if self.actions else None
-            posterior = self.model.encode(torch.stack(self.history, 1), actions)
-            action = self.model.act(posterior[:, -1])
-            self.actions = (self.actions + [action])[-2:]
-            return action[:, None]
+            return self.dreamer_action(dreamer_input(x, q))[:, None]
         current = self.model.encode(x[:, None], q[:, None]) if isinstance(self.model, LeWAM) else q[:, None]
         self.history = (self.history + [current])[-3:]
         history = torch.cat([self.history[0]] * (3 - len(self.history)) + self.history, 1)
@@ -292,11 +385,76 @@ class Policy(RecedingHorizon):
             z = self.model.encode(x[:, None])
             return self.planner(self.model, z, self.waypoints(z[:, 0]), history)
         pad = torch.arange(3)[None] < 3 - len(self.history)
-        return self.model.sample_actions(history, self.targets, history_pad=pad).reshape(1, 1, 28)
+        goal = self.targets(x) if isinstance(self.targets, SceneGoals) else self.targets
+        return self.model.sample_actions(history, goal, history_pad=pad).reshape(1, 1, 28)
 
 
 def evaluate(env, model, targets, seeds):
     return benchmark(env, {"policy": Policy(model, targets, env)}, seeds=seeds)["policy"]
+
+
+def online_seeds(count, evaluation):
+    def index(seed):
+        return np.random.default_rng(seed).integers(count)
+
+    used = {index(seed) for seed in evaluation}
+    if count - len(used) < 3:
+        raise ValueError("Need three training starts outside evaluation")
+    seeds = []
+    seed = 0
+    while len(seeds) < 3:
+        position = index(seed)
+        if position not in used:
+            used.add(position)
+            seeds.append(seed)
+        seed += 1
+    return seeds
+
+
+@torch.no_grad()
+def online_episode(policy, seed):
+    env = policy.env
+    env.reset(seed=seed)
+    policy.reset()
+    frames = [dreamer_input(*policy.inputs())]
+    actions, rewards, terminated = [], [], []
+    while True:
+        plan = policy.dreamer_action(frames[-1], sample=True)
+        executed = torch.zeros_like(plan).view(1, 4, 7)
+        reward = plan.new_zeros(1)
+        for step, action in enumerate(plan.view(1, 4, 7).unbind(1)):
+            env.step(action)
+            executed[:, step] = action
+            reward += env.transition.reward
+            if env.transition.done.item():
+                break
+        frames.append(dreamer_input(*policy.inputs()))
+        actions.append(executed.flatten(1))
+        rewards.append(reward)
+        terminated.append(env.transition.terminated)
+        if env.transition.done.item():
+            return torch.cat(frames), torch.cat(actions), torch.cat(rewards), torch.cat(terminated)
+
+
+def finetune_online(env, model, targets, evaluation, updates_per_episode):
+    seeds = online_seeds(len(env._initial_states), evaluation)
+    torch.manual_seed(0)
+    optimizer = torch.optim.Adam(model.param_groups())
+    policy = Policy(model, targets, env)
+    replay = []
+    for seed in seeds:
+        model.eval()
+        replay.append(online_episode(policy, seed))
+        model.train()
+        for _ in range(updates_per_episode):
+            obs, actions, rewards, terminated = replay[torch.randint(len(replay), ()).item()]
+            length = min(3, len(actions))
+            start = torch.randint(len(obs) - length, (32, 1))
+            frames = start + torch.arange(length + 1)
+            ids = frames[:, :-1]
+            loss = model(obs[frames], actions[ids], rewards[ids], terminated[ids])["loss"]
+            optimize(model, optimizer, loss)
+    model.eval()
 
 
 def main():
@@ -311,21 +469,31 @@ def main():
     parser.add_argument("task")
     parser.add_argument("model", choices=["lewam", "robojepa", "dreamerv3", "bc", "nearest"])
     parser.add_argument("dataset", type=Path)
-    parser.add_argument("--updates", type=int, default=400)
+    parser.add_argument("--updates", nargs="+", type=int, default=[400])
+    parser.add_argument("--online-updates-per-episode", type=int, default=0)
     args = parser.parse_args()
+    if args.online_updates_per_episode < 0 or (args.online_updates_per_episode and args.model != "dreamerv3"):
+        parser.error("Online updates must be nonnegative and are only available for DreamerV3")
     with Path(__file__).with_name("results.csv").open() as file:
         tasks = {row["task"]: row for row in csv.DictReader(file)}
     if args.task not in tasks:
         parser.error(f"Unknown task {args.task}")
     row = tasks[args.task]
-    episodes = [load_libero(args.dataset, int(i)) for i in row["demos"].split()]
+    size = 112 if args.model == "robojepa" else 64
+    episodes = [load_libero(args.dataset, int(i), size=size) for i in row["demos"].split()]
     backbone = torch.hub.load("facebookresearch/dinov2", "dinov2_vits14") if args.model == "robojepa" else None
-    model, targets, losses = train(args.model, episodes, args.updates, backbone)
     seeds = [int(s) for s in row["seeds"].split()]
-    with make(args.task, render_size=64, max_episode_steps=int(row["cap"])) as env:
-        scores = evaluate(env, model, targets, seeds)
-    loss = f"loss={losses[-1]:.5f} " if losses else ""
-    print(f"{loss}successes={scores['success'].sum().item()} episodes={len(seeds)}")
+    with make(args.task, render_size=size, max_episode_steps=int(row["cap"])) as env:
+        for model, targets, losses in train_checkpoints(args.model, episodes, args.updates, backbone):
+            scores = evaluate(env, model, targets, seeds)
+            loss = f"loss={losses[-1]:.5f} " if losses else ""
+            print(f"updates={len(losses)} {loss}successes={scores['success'].sum().item()} episodes={len(seeds)}")
+        if args.online_updates_per_episode:
+            finetune_online(env, model, targets, seeds, args.online_updates_per_episode)
+            scores = evaluate(env, model, targets, seeds)
+            print(
+                f"online_updates={3 * args.online_updates_per_episode} successes={scores['success'].sum().item()} episodes={len(seeds)}"
+            )
 
 
 if __name__ == "__main__":

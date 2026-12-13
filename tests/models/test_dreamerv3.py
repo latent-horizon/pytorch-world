@@ -160,3 +160,27 @@ def test_imagination_continuation_weights(kwargs, continuation):
         loss = model.actor_critic_loss(model.initial(1))["critic_loss"]
     expected = (1 + 0.9 * continuation) * torch.log(torch.tensor(float(len(model.bins))))
     torch.testing.assert_close(loss, expected)
+
+
+def test_replay_value_uses_terminal_rewards_and_trains_critic():
+    model = dreamer(replay_coef=0.3)
+    obs, actions, rewards = batch()
+    done = torch.zeros_like(rewards)
+    done[:, -1] = 1
+    out = model(obs, actions, rewards, done)
+    assert out["replay_value_loss"].isfinite()
+    out["replay_value_loss"].backward()
+    assert model.critic[-1].weight.grad.abs().sum() > 0
+    assert all(p.grad is None for p in model.actor.parameters())
+    posts = model.encode(obs, actions)
+    with torch.no_grad():
+        model.critic[-1].bias.copy_(model.bins)
+    bootstrap = torch.ones_like(posts[..., 0])
+    first = model._replay_value_loss(posts, rewards, done, bootstrap)
+    second = model._replay_value_loss(posts, rewards, done, bootstrap * 0)
+    assert first < second
+    done.fill_(1)
+    first = model._replay_value_loss(posts, rewards, done, bootstrap)
+    second = model._replay_value_loss(posts, rewards, done, bootstrap * 0)
+    torch.testing.assert_close(first, second)
+    assert model._replay_value_loss(posts, rewards + 1, done, bootstrap) < first
