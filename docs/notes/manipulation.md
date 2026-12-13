@@ -11,133 +11,85 @@ next: false
 
 # How often a manipulation world model reaches its goal
 
-We trained world models on robot manipulation data and asked one question: given a goal image, how often does the robot get there? On OGBench's cube tasks, three world models with a planner reach **88% to 94%** of `cube-single` goals 25 steps ahead, and the best of them **91%** of `cube-double` goals, where random actions reach none. On the goals OGBench itself uses for evaluation they reach **0%**, although a scripted policy solves those goals in 46 to 92 steps. The models are not the cause. The goal image is: OGBench draws it with the arm back at rest, so it shows little of what has to change, and the distance a planner minimizes barely falls when the goal is solved.
+We trained world models on robot manipulation data and measured one number per task: the success rate on the benchmark's own goals, judged by the benchmark's own success check. Across five tasks from OGBench and RoboCasa, **no planner reaches a single goal**. LeWAM's learned policy reaches 5% (1 of 20) on each OGBench cube task. We checked the evaluation end to end: scripted and recorded solutions succeed through the same code, and the robot's observations match the training data. The models learn what the actions do, but the benchmarks give the goal as an image in which the arm is back at rest, and the distance to that image is not a cost a planner can follow.
 
-## Success rates
+## Success rate
 
-<ManipFigure name="success" alt="Success rates of four world models on three goal tests for cube-single and cube-double">Success rate of four world models on OGBench's two cube tasks, with 95% Wilson intervals. Left: data goals, 25 steps ahead in held-out episodes. Middle: OGBench's goals, approached through a scripted policy's frames. Right: OGBench's goals as given.</ManipFigure>
+| method | cube-single | cube-double | scene | puzzle-3x3 | open-drawer |
+|---|---|---|---|---|---|
+| random actions | 0% | 0% | 0% | 0% | 0% |
+| RoboJEPA, pixel patches | 0% | 0% | 0% | 0% | 0% |
+| RoboJEPA, DINOv2 | 0% | 0% | 0% | 0% | 0% |
+| RoboJEPA, V-JEPA 2.1 | 0% | 0% | 0% | 0% | 0% |
+| DINO-WM | 0% | 0% | | | |
+| DINO-WM + joints | 0% | 0% | | | |
+| LeWAM | **5%** | **5%** | | | |
+| *scripted solution* | *100%* | *100%* | | | |
+| *recorded demonstration* | | | | | *100%* |
 
-| task | test (episodes) | random | RoboJEPA | DINO-WM | DINO-WM + joints | LeWAM |
-|---|---|---|---|---|---|---|
-| cube-single | data goals (32) | 0% | 91% | 88% | **94%** | 44% |
-| | oracle frames (20) | | 0% | 0% | **10%** | 5% |
-| | OGBench goals (20) | 0% | 0% | 0% | 0% | **5%** |
-| cube-double | data goals (32) | 0% | 62% | 72% | **91%** | 0% |
-| | oracle frames (20) | | 0% | 0% | 0% | 0% |
-| | OGBench goals (20) | 0% | 0% | 0% | 0% | **5%** |
+Each cell is the share of episodes that reach the goal: 40 per cell for random actions and RoboJEPA on OGBench, 20 for DINO-WM, LeWAM and the scripted solution, and 10 on open-drawer. With no success, the 95% Wilson interval is 0% to 9% for 40 episodes, 0% to 16% for 20 and 0% to 28% for 10; LeWAM's 5% (1 of 20) is 1% to 24%. The last two rows are not models: they run a known solution through the same evaluation, to show that the goals are reachable and the success check works. Empty cells were not run.
 
-*Data goals* are frames 25 steps ahead in held-out episodes. *OGBench goals* are the benchmark's own evaluation goals. *Oracle frames* are the same goals approached through nearer frames from a scripted policy's solution. [What we tested](#what-we-tested) gives the details.
+## What we measured
 
-Three results:
+| suite | robot | tasks | training data | benchmark goals |
+|---|---|---|---|---|
+| [OGBench](../environments/index.md#ogbench) | UR5e | cube-single, cube-double, scene, puzzle-3x3 | 1,000 play episodes per task | the five evaluation goals, within OGBench's step limit (200 to 750) |
+| [RoboCasa](../environments/index.md#robocasa) | mobile Franka | open-drawer | 92 demonstrations | ten held-out kitchens, the final frame of each demonstration as the goal, 1.5 times its length |
+| [RoboDojo](../environments/index.md#robodojo) | two ARX X5 arms | stack-bowls, push-t, fold-clothes | 90 demonstrations each | none: RoboDojo scores policies only in its own Isaac Sim client |
 
-1. **The world models plan to nearby goals.** With a planner, every model reaches at least 88% of `cube-single` goals 25 steps ahead. LeWAM, which acts with a learned policy instead, reaches 44%.
-2. **Joint state matters most when two cubes must be placed.** DINO-WM given the robot's joints reaches 91% of `cube-double` goals, against 72% without them.
-3. **OGBench's own goals stay out of reach.** No planner reaches one. LeWAM's policy reaches 1 of 20 on each task, which is within noise (95% interval 1% to 24%).
+Success is the benchmark's own check: on OGBench every object at its target (cubes within 4 cm), on RoboCasa its drawer-open test. Every model sees one camera at 64 × 64 pixels and gets the goal as an image.
 
-## What we tested
+**Models**, each trained for 10,000 updates of 64 windows of the training data:
 
-**Tasks.** The closed-loop tests use OGBench's `cube-single` and `cube-double`: a UR5e arm must move one or two cubes to target positions, trained on 1,000 play episodes per task. An episode succeeds when every cube is within 4 cm of its goal position, OGBench's own criterion. Every model sees one camera at 64 × 64 pixels.
-
-**Models.** Each trains for 10,000 updates of 64 windows of the play data:
-
-- **[RoboJEPA](../models/jepa/robojepa.md)**: a transformer predictor over frozen DINOv2 ViT-S/14 features, one token per chunk of five actions.
+- **[RoboJEPA](../models/jepa/robojepa.md)**: a transformer predictor (256-d, depth 6) over a frozen encoder, one token per chunk of five actions. Three encoders: raw 8 × 8 pixel patches, DINOv2 ViT-S/14 at 112 × 112, and V-JEPA 2.1 ViT-B/16 at 128 × 128.
 - **[DINO-WM](../models/dino/dinowm.md)**: the DINO-WM predictor over the same frozen DINOv2 features.
-- **DINO-WM + joints**: the same, also given the robot's 14 joint positions (arm and gripper), which it predicts and compares with the goal's.
-- **[LeWAM](../models/jepa/lewam.md)**: a world-action model with its own ResNet-18 encoder and a flow-matching policy that outputs actions directly, with no planner.
+- **DINO-WM + joints**: the same, also given the robot's 14 joint positions (arm and gripper). OGBench's goals come as images only, so on them it plans by the image.
+- **[LeWAM](../models/jepa/lewam.md)**: a world-action model with its own ResNet-18 encoder and a flow-matching policy that outputs actions directly.
 
-The first three plan with the same CEM: over the next 25 steps it picks one action per chunk of five, scores 512 candidate plans over 20 iterations by the distance of the predicted final frame to the goal, runs the best plan for ten steps, then plans again.
+RoboJEPA and DINO-WM plan with CEM toward the goal image's embedding: over the next 25 steps it chooses one action per chunk of five, refines 512 samples over 20 iterations keeping 64 elites, runs ten steps, then plans again. RoboJEPA runs 8 episodes of each of OGBench's five goals; DINO-WM, DINO-WM + joints and LeWAM run 4, on the two cube tasks.
 
-**Tests.**
+## Checking the evaluation
 
-- **Data goals**: the simulator is set to a held-out frame, and the goal is the frame 25 steps later in the same episode, chosen so that a cube moves more than 4 cm. The robot gets 50 steps. This is how LeWM evaluates its cube task.
-- **OGBench goals**: OGBench's five evaluation goals per task, 4 episodes each, within its step limit (200 for `cube-single`, 500 for `cube-double`).
-- **Oracle frames**: the same goals, but the planner is shown the frame OGBench's scripted policy reaches 25 steps further along its own solution, renewed every 50 steps. This makes the goal near and puts the arm where it should be.
+A 0% across the board can be a bug, so we checked every part of the pipeline the models do not control:
 
-## How success falls with distance
+- **The goals are reachable.** OGBench's scripted policy, the one that collected the training data, solves all 40 cube episodes through the same environment code and success check, in a median of 46 steps on `cube-single` and 92 on `cube-double`, well inside the 200 and 500 allowed. Replaying RoboCasa's demonstrations opens all ten drawers.
+- **The robot sees what it was trained on.** OGBench's visual tasks hide its target markers, so observations and goal images look like the dataset frames: the mean and spread of pixel values agree within 1%, actions span [−1, 1] in both, and the step limits are OGBench's.
+- **The models work.** On held-out data they predict the effect of actions ([below](#what-the-models-learn)). As a check, not a benchmark score: toward the frame 25 steps later in a held-out episode, the protocol LeWM reports for its cube task, the same planners put the cubes in place in up to 94% of `cube-single` and 91% of `cube-double` episodes, against 0% for random actions.
 
-The RoboJEPA recipe, with three frozen encoders, on goals 25, 50 and 100 steps ahead. Replaying the recorded actions reaches every goal.
+The models can plan and the goals can be reached, yet the benchmark scores 0%.
 
-| task | steps ahead | random | pixel patches | DINOv2 | V-JEPA 2.1 | replay |
-|---|---|---|---|---|---|---|
-| cube-single | 25 | 0% | 47% | **91%** | **91%** | 100% |
-| | 50 | 3% | 25% | 31% | **47%** | 100% |
-| | 100 | 0% | 31% | **38%** | **38%** | 100% |
-| cube-double | 25 | 0% | 59% | 69% | **75%** | 100% |
-| | 50 | 3% | 31% | 34% | **53%** | 100% |
-| | 100 | 0% | 9% | **16%** | **16%** | 100% |
+## Why the benchmark goals fail
 
-Success halves from 25 to 50 steps and keeps falling: 100 steps ahead it is 31% to 38% on `cube-single` and 9% to 16% on `cube-double`. The pretrained encoders plan better than raw pixel patches, although pixels predict held-out frames better ([below](#what-the-models-learn)): a lower prediction error does not make a better cost to plan with. A second evaluation of the DINOv2 model on `cube-double` reached 62% instead of 69% (20 against 22 of 32), so differences of a few episodes are noise.
-
-## Why OGBench's goals fail
-
-**The goals are close.** OGBench's scripted policy, the one that collected the play data, solves all 40 evaluation episodes, in a median of 46 steps on `cube-single` and 92 on `cube-double`. That is as close as the goals from the data. The 200 and 500 steps are OGBench's budget, not the distance.
-
-**The goal image hides the task.** OGBench draws each goal with the arm back at its rest pose, where it also starts. The start and goal images then differ only in where a cube a few pixels wide sits. To move the cube the arm must leave its rest pose, which makes the current frame *less* like the goal. Along the scripted policy's solution, the cost the planner minimizes hardly moves (ranges over three encoders):
+**The goal image hides the task.** OGBench draws each goal with the arm back at its rest pose, where it also starts, so the start and goal images differ only in where a cube a few pixels wide sits. To move the cube the arm must leave its rest pose, which makes the frame *less* like the goal. Along the scripted policy's solution, the cost the planner minimizes hardly moves (ranges over the three RoboJEPA encoders):
 
 | along the scripted solution | cube-single | cube-double |
 |---|---|---|
-| steps to solve (median) | 46 | 92 |
 | cost of the solved frame, as a share of the start's | 0.91–1.06 | 0.91–0.97 |
 | highest cost on the way, as a share of the start's | 1.10–1.16 | 1.08–1.15 |
 | steps after which the cost is higher 25 steps later | 34–48% | 33–42% |
 | correlation of the cost with the steps left (Spearman) | 0.04–0.26 | 0.43–0.50 |
 
-Solving the task lowers the cost by at most 9%, and on the way it rises by up to 16%. A planner that minimizes it keeps the arm still. A goal from the data is the same episode a few seconds later, usually with the arm mid-task, so there moving toward the cube lowers the cost.
+Solving the task lowers the cost by at most 9%, and on the way it rises by up to 16%, so a planner minimizing it keeps the arm still. A frame 25 steps ahead in a recorded episode usually shows the arm mid-task, which is why the same planners succeed toward it.
 
-**Nearer goals are not enough.** Giving the planner the scripted policy's frames as goals removes both problems, yet success stays at 0% to 10%. In a recorded RoboJEPA episode the planner closes the gripper on the way and arrives about 2 cm beside the cube. At 64 × 64 the cube is two pixels wide and the gripper's opening barely shows, so the cost cannot tell a grasp from a near miss. The joint state shows the gripper, and with it DINO-WM reaches 2 of 20 `cube-single` episodes, the only planner to reach any.
+**Nearer goals are not enough.** Showing the planner the scripted policy's own frames, 25 steps ahead along its solution and renewed every 50 steps, makes the goal near and shows the arm where it should be. The planners still reach at most 2 of 20 `cube-single` goals: they close the gripper on the way and arrive about 2 cm beside the cube. At 64 × 64 the cube is two pixels wide and the gripper's opening barely shows, so the cost cannot tell a grasp from a near miss.
 
-**Joint state cannot help on OGBench's goals as given.** OGBench's goals come as images only; their joint state would be the rest pose, which says nothing about the cubes. So DINO-WM + joints plans by the image alone there, and reaches none.
+**LeWAM's policy does not minimize an image distance**, which may be why it is the only method with a success. But one in 20 is within noise, and toward frames 25 steps ahead in recorded episodes it places the cubes in only 44% and 0% of episodes, where the planners reach up to 94% and 91%.
 
-**LeWAM succeeds rarely, and differently.** It is the only method to reach an OGBench goal on each task; on `cube-double` it is the goal the scripted policy solves fastest, in 37 steps. But one in 20 is within noise, and the same policy reaches only 44% and 0% of the goals from the data, where the planners reach 62% to 94%.
+Each animation is one RoboJEPA episode toward a benchmark goal, shown at 384 × 384 beside the goal; the model plans from the same frames at 64 × 64.
 
-Each animation is one episode toward an OGBench goal, shown at 384 × 384 beside the goal, while the model plans from the same frames at 64 × 64.
+<ManipFigure name="play_cube-single_pixels" alt="Planning toward the cube-single goal" replay>OGBench cube-single. The goal moves the red cube to the left; the arm moves, but the cube ends where it started, after 200 steps.</ManipFigure>
 
-<ManipFigure name="play_cube-single_pixels" alt="Pixel model planning toward the cube-single goal" replay>OGBench cube-single. The goal moves the red cube to the left; the arm moves, but the cube ends where it started, after 200 steps.</ManipFigure>
+<ManipFigure name="play_cube-double_pixels" alt="Planning toward the cube-double goal" replay>OGBench cube-double. The goal swaps the two cubes; after 500 steps both are where they started.</ManipFigure>
 
-<ManipFigure name="play_cube-double_pixels" alt="Pixel model planning toward the cube-double goal" replay>OGBench cube-double. The goal swaps the two cubes; after 500 steps both are where they started.</ManipFigure>
+<ManipFigure name="play_scene_pixels" alt="Planning toward the scene goal" replay>OGBench scene: cube, drawer, window and buttons. After 750 steps the scene still differs from the goal.</ManipFigure>
 
-## Other tasks
+<ManipFigure name="play_puzzle-3x3_pixels" alt="Planning toward the puzzle-3x3 goal" replay>OGBench puzzle-3x3. The goal needs a pattern of blue buttons; every button is still red after 500 steps.</ManipFigure>
 
-The same recipe ran on three more OGBench tasks, RoboCasa and RoboDojo. Their benchmark goals give the same answer: 0% for every encoder.
-
-| benchmark goals | episodes | random | pixel patches | DINOv2 | V-JEPA 2.1 | replay |
-|---|---|---|---|---|---|---|
-| OGBench cube-single | 40 | 0% | 0% | 0% | 0% | |
-| OGBench cube-double | 40 | 0% | 0% | 0% | 0% | |
-| OGBench scene | 40 | 0% | 0% | 0% | 0% | |
-| OGBench puzzle-3x3 | 40 | 0% | 0% | 0% | 0% | |
-| RoboCasa open-drawer | 10 | 0% | 0% | 0% | 0% | **100%** |
-
-With 0 successes, the 95% interval is 0% to 9% for 40 episodes and 0% to 28% for 10. RoboCasa restores ten held-out kitchens and uses the final frame of each demonstration as the goal, judged by RoboCasa's own success check; replaying the demonstrations opens all ten drawers, so the scenes are solvable. With only 92 demonstrations the RoboCasa models do not learn what the actions do ([below](#what-the-models-learn)). RoboDojo scores policies only in its own Isaac Sim client, so it has no closed loop here.
-
-<ManipFigure name="play_scene_pixels" alt="Pixel model planning toward the scene goal" replay>OGBench scene: cube, drawer, window and buttons. After 750 steps the scene still differs from the goal.</ManipFigure>
-
-<ManipFigure name="play_puzzle-3x3_pixels" alt="Pixel model planning toward the puzzle-3x3 goal" replay>OGBench puzzle-3x3. The goal needs a pattern of blue buttons; every button is still red after 500 steps.</ManipFigure>
-
-<ManipFigure name="play_open-drawer_pixels" alt="Pixel model planning toward the open-drawer goal" replay>RoboCasa open-drawer, the first held-out kitchen. The goal has the cabinet under the counter open; after 202 steps, one and a half times the demonstration's length, it is still closed.</ManipFigure>
-
-## The planner decides whether anything works
-
-Our first planner reached no goal: 0 of 170 benchmark episodes per encoder, and 0% to 3% of `cube-single` goals 25 steps ahead. It drew each of the 25 actions independently with a standard deviation of 1, and refined 128 samples over 5 iterations.
-
-We planned open loop toward the same 32 `cube-single` goals, ran each plan in the simulator, and compared the cost the model predicted with the cost of the frame the robot actually reached (pixel model):
-
-| actions | predicted cost | cost reached | success |
-|---|---|---|---|
-| recorded | 0.066 | 0.050 | 100% |
-| first planner | 0.129 | 0.256 | 0% |
-| first planner, 512 samples, 20 iterations | 0.070 | 0.203 | 3% |
-| one action held per chunk, std 0.5 | 0.111 | 0.243 | 0% |
-| held, std 0.5, 512 samples, 20 iterations | 0.054 | 0.193 | 25% |
-
-On the recorded actions the prediction matches what happens. A larger search finds plans the model rates as well as the recorded ones, yet they end two to four times further from the goal: the search exploits the model's errors on actions unlike its training data. OGBench's play actions are smooth (standard deviation 0.3 to 0.65 per dimension, changing by 0.11 to 0.19 per step), while independent draws with a standard deviation of 1 are jittery. Holding one action per chunk at the data's scale, with the larger search, reaches 25% open loop. Replanning every ten steps takes that to the 47% to 91% of the closed-loop table.
+<ManipFigure name="play_open-drawer_pixels" alt="Planning toward the open-drawer goal" replay>RoboCasa open-drawer, the first held-out kitchen. The goal has the cabinet under the counter open; after 202 steps, one and a half times the demonstration's length, it is still closed.</ManipFigure>
 
 ## What the models learn
 
-Before planning, we checked the models on 1,024 held-out windows per task across eight tasks, three suites and three robots. Each encoder is frozen under the same RoboJEPA predictor: raw 8 × 8 pixel patches, DINOv2 ViT-S/14 at 112 × 112, or V-JEPA 2.1 ViT-B/16 at 128 × 128. From the first frame the model rolls out the true actions for 20 steps. We report:
-
-- **prediction skill**: one minus the model's error over the error of copying the first frame forward (0: no better than assuming nothing moves);
-- **action ranking**: how often the true action sequence scores best of 64 candidates (chance 1.6%). This is what the planner relies on, without the search.
+On 1,024 held-out windows per task, each RoboJEPA model rolls out the true actions for 20 steps from the first frame. **Prediction skill** is one minus its error over the error of copying the first frame forward (0: no better than assuming nothing moves). **Ranked first** is how often the true action sequence scores best of 64 candidates by the distance to the real frame 20 steps later (chance 1.6%): what the planner relies on, without the search.
 
 <ManipFigure name="held_out" alt="Prediction skill and action ranking per task and encoder">Prediction skill and how often the true actions rank first, 20 steps ahead, with 95% bootstrap intervals over windows.</ManipFigure>
 
@@ -152,20 +104,17 @@ Before planning, we checked the models on 1,024 held-out windows per task across
 | push-t | RoboDojo | **0.40** | 0.39 | 0.36 | **81%** | 73% | 81% |
 | fold-clothes | RoboDojo | **0.55** | 0.47 | 0.43 | 86% | 82% | 86% |
 
-- **The models learn what the actions do.** On seven of eight tasks they rank the true actions first in 56% to 99% of windows.
-- **Raw pixels predict as well or better** on seven of eight tasks. Only the cluttered two-arm `stack_bowls` favours the pretrained encoders.
-- **92 RoboCasa demonstrations are not enough.** No encoder beats copying the frame, and the pretrained ones ignore the actions. That explains RoboCasa's 0% in closed loop.
+On seven of eight tasks the models rank the true actions first in 56% to 99% of windows, and raw pixel patches predict as well as or better than the pretrained encoders. RoboCasa is the exception: with 92 demonstrations no encoder beats copying the frame, so its closed loop could not succeed whatever the goal.
 
 <ManipFigure name="demo_robodojo" alt="Held-out RoboDojo demonstrations of stack-bowls, push-T and fold-clothes" replay>A held-out demonstration of each RoboDojo task, from the head camera; the models see these frames at 64 × 64.</ManipFigure>
 
 ## Summary
 
-- **Goals 25 steps ahead:** 88% to 94% on `cube-single` for every planner, and 62% to 91% on `cube-double`. Random actions reach 0%.
-- **Joint state** lifts `cube-double` from 72% to 91%.
-- **Distance:** success falls to 9% to 38% at 100 steps.
-- **OGBench's own goals:** 0% for every planner, though they are as close as the data goals. Their goal images show the arm at rest, so the goal cost barely falls when the task is solved. LeWAM's policy reaches 1 of 20 per task.
-- **The planner matters as much as the model:** searching jittery, full-range actions reached nothing; actions at the data's scale reach 91%.
-- **To move the benchmark number**, the cost has to see the cube and the gripper: sharper frames, or a learned cost of progress, rather than pixel distance to a goal image.
-- **Limits:** one training seed per model, 64 × 64 pixels, one camera, 20 to 40 episodes per OGBench test, goals from the data only for the cube tasks, and no closed loop on RoboDojo.
+- **Benchmark success is 0%** for every planner on OGBench cube-single, cube-double, scene, puzzle-3x3 and RoboCasa open-drawer. LeWAM's policy reaches 5% on each cube task.
+- **The evaluation is sound:** the scripted solutions and recorded demonstrations succeed through the same code, and observations match the training frames.
+- **On OGBench the models are not the bottleneck:** they predict the effect of actions and reach goals taken from recorded episodes. On RoboCasa they are: 92 demonstrations are too few.
+- **The goal is:** the benchmark's goal image shows the arm at rest and a cube a few pixels away, so the distance to it barely falls when the task is solved, and at 64 × 64 it cannot show whether the gripper holds the cube.
+- **To move the number,** the cost has to measure progress on the objects: a learned goal-conditioned value, as most of OGBench's own baselines use, sharper frames, or a cost on the objects alone.
+- **Limits:** one training seed per model, 64 × 64 pixels, one camera, 10 to 40 episodes per cell, DINO-WM and LeWAM only on the cube tasks, and no closed loop on RoboDojo.
 
 </div>

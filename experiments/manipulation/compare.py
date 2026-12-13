@@ -31,8 +31,7 @@ Four methods, each trained for 10,000 updates of 64 windows of OGBench's play da
 - ``benchmark``: OGBench's evaluation goals as OGBench gives them, an image without joint state, so
   ``dinowm-proprio`` plans by the visual distance alone; OGBench's success within its step limit.
 
-``aggregate`` collects every finished evaluation into ``compare.csv``, with 95% Wilson intervals, and draws
-``figures/success.png``.
+``aggregate`` collects every finished evaluation into ``compare.csv``, with 95% Wilson intervals.
 """
 
 import argparse
@@ -61,7 +60,7 @@ from torch_world.planning import CEM, LeWAMPlanner, RecedingHorizon
 from torch_world.utils import fit
 
 ROOT = Path(__file__).parent
-METHODS = ("robojepa", "dinowm", "dinowm-proprio", "lewam")
+METHODS = ("dinowm", "dinowm-proprio", "robojepa", "lewam")
 TRAINED = ("dinowm", "dinowm-proprio", "lewam")
 JOINTS, ALPHA, HORIZON, GOAL_SPAN = 14, 1.0, 25, 100
 LEWAM_HISTORY, LEWAM_STATES = 3, 2
@@ -75,13 +74,6 @@ SCALE = {
     "task_ids": (1, 2, 3, 4, 5),
 }
 SMOKE = {"name": "smoke", "steps": 20, "batch": 8, "data_episodes": 2, "oracle_episodes": 1, "task_ids": (1,)}
-TESTS = {
-    "data": "data goals, 25 steps ahead",
-    "subgoals": "OGBench goals via oracle frames",
-    "benchmark": "OGBench goals",
-}
-LABELS = {"robojepa": "RoboJEPA", "dinowm": "DINO-WM", "dinowm-proprio": "DINO-WM + joints", "lewam": "LeWAM"}
-COLORS = {"robojepa": "#f47230", "dinowm": "#9c9c9c", "dinowm-proprio": "#257de0", "lewam": "#00b894"}
 
 
 class LeWAMFrames(nn.Module):
@@ -411,40 +403,6 @@ def aggregate():
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    figure(rows, ROOT / "figures" / "success.png")
-
-
-def figure(rows, path):
-    import matplotlib.pyplot as plt
-
-    cells = {(r["task"], r["method"], r["test"]): r for r in rows}
-    fig, axes = plt.subplots(1, len(TESTS), figsize=(10, 3.8), sharey=True)
-    for ax, (test, title) in zip(axes, TESTS.items()):
-        for i, task in enumerate(CUBES):
-            for j, method in enumerate(METHODS):
-                row = cells.get((task, method, test))
-                if row is None:
-                    continue
-                x = i + (j - (len(METHODS) - 1) / 2) * 0.2
-                label = LABELS[method] if ax is axes[0] and i == 0 else None
-                ax.bar(x, row["success"], width=0.18, color=COLORS[method], label=label)
-                ax.text(x, row["success_high"] + 0.02, f"{row['success']:.0%}", ha="center", fontsize=7)
-                ax.errorbar(
-                    x, row["success"], yerr=[[row["success"] - row["success_low"]], [row["success_high"] - row["success"]]],
-                    color="#4a4a4a", elinewidth=1, capsize=0,
-                )  # fmt: skip
-        ax.set_title(title, fontsize=10, loc="left")
-        ax.set_xticks(range(len(CUBES)), CUBES)
-        ax.set_ylim(0, 1.08)
-        ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
-        ax.set_axisbelow(True)
-        for side in ("top", "right"):
-            ax.spines[side].set_visible(False)
-    axes[0].set_ylabel("success rate (95% Wilson interval)", fontsize=8)
-    fig.legend(loc="upper center", ncol=len(METHODS), fontsize=9, frameon=False)
-    fig.tight_layout(rect=(0, 0, 1, 0.9))
-    path.parent.mkdir(exist_ok=True)
-    fig.savefig(path, dpi=160)
 
 
 def main():

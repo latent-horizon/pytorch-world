@@ -1,6 +1,6 @@
 import golfHoles from '../../../../experiments/minigolf/figures/holes.png'
 import latentMaps from '../../../../experiments/regularizers/figures/latent_maps.png'
-import manipulation from '../../../../experiments/manipulation/figures/success.png'
+import manipulation from '../../../../experiments/manipulation/figures/held_out.png'
 
 export const POSTS = [
   {
@@ -8,7 +8,7 @@ export const POSTS = [
     date: 'December 2026',
     title: 'How often a manipulation world model reaches its goal',
     summary:
-      'RoboJEPA, DINO-WM, DINO-WM with joint state and LeWAM on OGBench cubes. With a planner they reach 88% to 94% of goals 25 steps ahead, and joint state lifts two-cube goals to 91%; the OGBench benchmark goals, as close but drawn with the arm at rest, stay at 0%.',
+      'RoboJEPA, DINO-WM and LeWAM on the benchmark goals of OGBench and RoboCasa: 0% for every planner, although scripted solutions succeed through the same evaluation. The goal image shows the arm at rest, and its distance is not a cost a planner can follow.',
     image: manipulation,
     tags: ['JEPA', 'manipulation', 'planning']
   },
