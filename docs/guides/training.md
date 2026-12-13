@@ -13,6 +13,8 @@ for batch in loader:
 
 The other keys of `out` are the loss components, ready to log.
 
+[`fit`](../api/utils.md) records losses and runs the `step` callback once per optimizer update. If FP16 scaling skips an update, the log and EMA target stay at the previous step. At the end of training, only BatchNorm layers active during calibration update their running statistics. When the model is already in training mode, `fit` preserves any encoders set to evaluation mode and leaves their statistics unchanged. If calibration fails, it restores the running statistics from before calibration and raises the original error.
+
 ## Monitoring
 
 A monitor is anything with `scalar(step, name, value)`, `video(step, name, tensor)` and `close()` — the [`Monitor`](../api/utils.md) protocol. `fit` sends every logged loss to one, and the DreamZero pipeline streams its records to one live. Two backends ship as optional extras: TensorBoard for curves, Rerun for curves *and* video.

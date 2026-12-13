@@ -10,15 +10,36 @@ def recompute_batchnorm(model: nn.Module, inputs: Iterable, forward: Callable):
 
     Running averages lag behind features that move during training; call this before evaluating in eval mode.
     """
-    norms = [m for m in model.modules() if isinstance(m, nn.modules.batchnorm._BatchNorm)]
-    momenta = [m.momentum for m in norms]
-    for m in norms:
-        m.reset_running_stats()
-        m.momentum = None
     training = model.training
-    model.train()
-    for x in inputs:
-        forward(x)
-    for m, momentum in zip(norms, momenta):
-        m.momentum = momentum
-    model.train(training)
+    if not training:
+        model.train()
+    momenta = {}
+    snapshots = []
+
+    def start_calibration(norm, args):
+        if norm.training and norm not in momenta:
+            momenta[norm] = norm.momentum
+            snapshots.extend((buffer, buffer.clone()) for buffer in norm.buffers(recurse=False))
+            norm.reset_running_stats()
+            norm.momentum = None
+
+    hooks = [
+        m.register_forward_pre_hook(start_calibration)
+        for m in model.modules()
+        if isinstance(m, nn.modules.batchnorm._BatchNorm) and m.training and m.track_running_stats
+    ]
+    try:
+        if hooks:
+            for x in inputs:
+                forward(x)
+    except BaseException:
+        for buffer, original in snapshots:
+            buffer.copy_(original)
+        raise
+    finally:
+        for hook in hooks:
+            hook.remove()
+        for norm, momentum in momenta.items():
+            norm.momentum = momentum
+        if not training:
+            model.eval()

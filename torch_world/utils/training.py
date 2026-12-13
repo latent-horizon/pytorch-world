@@ -49,7 +49,14 @@ def fit(
     scaler = torch.amp.GradScaler(device.type, enabled=dtype is torch.float16)
     log: dict[str, list[float]] = {}
     steps = 0
-    model.train()
+
+    def after_step(optimizer, args, kwargs):
+        nonlocal steps
+        steps += 1
+
+    opt.register_step_post_hook(after_step)
+    if not model.training:
+        model.train()
     for _ in range(epochs):
         for batch in loader:
             with torch.autocast(device.type, dtype=dtype or torch.float32, enabled=dtype is not None):
@@ -59,8 +66,11 @@ def fit(
             if clip is not None:
                 scaler.unscale_(opt)
                 nn.utils.clip_grad_norm_(params, clip)
+            previous = steps
             scaler.step(opt)
             scaler.update()
+            if steps == previous:
+                continue
             if step is not None:
                 step()
             for k, v in out.items():
@@ -68,8 +78,7 @@ def fit(
                     value = v.item()
                     log.setdefault(k.removesuffix("_loss"), []).append(value)
                     if monitor is not None:
-                        monitor.scalar(steps, k.removesuffix("_loss"), value)
-            steps += 1
+                        monitor.scalar(previous, k.removesuffix("_loss"), value)
     if any(isinstance(m, nn.modules.batchnorm._BatchNorm) for m in model.modules()):
         recompute_batchnorm(model, itertools.islice(loader, 50), lambda batch: model(*inputs(batch)))
     model.eval()
