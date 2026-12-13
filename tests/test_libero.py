@@ -152,20 +152,23 @@ def test_libero_paired_episode_results():
         episodes = list(csv.DictReader(file))
 
     assert len(tasks) == 130 and len(episodes) == 390
-    models = ("lewam", "robojepa", "dreamerv3", "bc")
+    models = ("lewam", "robojepa", "dreamerv3", "bc", "nearest")
     policies = [*models, "three_frame_robojepa", "unbounded_dreamerv3"]
     for prefix in ("baseline", "previous"):
-        policies.extend(f"{prefix}_{name}" for name in models if name != "bc")
+        policies.extend(f"{prefix}_{name}" for name in ("lewam", "robojepa", "dreamerv3"))
+    policies.extend(f"unsettled_{name}" for name in models if name != "nearest")
     for task, summary in tasks.items():
         demos = summary["demos"].split()
         assert len(demos) == len(set(demos)) == 16 and "8" not in demos
         starts = [row for row in episodes if row["task"] == task]
         assert len(starts) == len({row["start"] for row in starts}) == 3
+        assert len({row["settled"] for row in starts}) == 3
         assert {row["seed"] for row in starts} == set(summary["seeds"].split())
         for name in models:
             assert sum(int(row[name]) for row in starts) == int(summary[name])
         for row in starts:
             assert row["cap"] == summary["cap"]
+            assert len(row["settled"]) == 16 and row["settled"] != row["start"]
             for policy in policies:
                 assert row[policy] in {"0", "1"}
                 steps = int(row[f"{policy}_steps"])
@@ -231,3 +234,49 @@ def test_libero_dreamer_replans_with_training_context(policy_env):
         obs[..., -9:] = torch.arange(1, 4)[:, None]
         posterior = model.encode(obs, torch.stack(actions[1:3], 1))
         torch.testing.assert_close(actions[-1], model.act(posterior[:, -1]))
+
+
+def test_libero_planner_tracks_joint_changes_from_live_pose():
+    from experiments.libero.run import DemoPlanner
+
+    class Model:
+        def rollout(self, z, actions, states):
+            torch.testing.assert_close(states[:, 0], torch.full_like(states[:, 0], 3))
+            torch.testing.assert_close(states[:, 1], torch.full_like(states[:, 1], 7))
+            return actions
+
+        def cost(self, rollout, goal):
+            return torch.zeros(len(rollout))
+
+    planner = DemoPlanner(torch.arange(17.0)[:, None], torch.zeros(16, 7), [17])
+    planner(Model(), torch.zeros(1, 1, 1), None, torch.full((1, 3, 1), 3.0))
+
+
+def test_libero_retrieval_control_uses_nearest_history():
+    from experiments.libero.run import DemoPlanner
+
+    q = torch.cat([torch.zeros(5, 9), torch.ones(5, 9)])
+    actions = torch.cat([-torch.ones(4, 7), torch.ones(4, 7)])
+    planner = DemoPlanner(q, actions, [5, 5])
+    assert (planner.nearest(torch.ones(1, 3, 9)) == 1).all()
+    assert (planner.nearest(torch.zeros(1, 3, 9)) == -1).all()
+
+
+def test_libero_lewam_masks_only_missing_history(policy_env, monkeypatch):
+    from experiments.libero.run import Policy, build_model
+
+    model = build_model("lewam", torch.randn(5, 7), None)
+    masks = []
+
+    def capture(history, goal, history_pad):
+        masks.append(history_pad.tolist()[0])
+        return torch.zeros(1, 4, 7)
+
+    monkeypatch.setattr(model, "sample_actions", capture)
+    policy = Policy(model, (torch.zeros(9), torch.ones(9), None), policy_env)
+    for _ in range(9):
+        policy(None)
+    assert masks == [[True, True, False], [True, False, False], [False, False, False]]
+    policy.reset()
+    policy(None)
+    assert masks[-1] == [True, True, False]

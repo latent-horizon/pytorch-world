@@ -208,7 +208,7 @@ with make("LIBERO/spatial/0", batch_size=2) as env:
     next_state = env.step(torch.zeros(2, 7))
 ```
 
-Each lane samples a saved initial state for the task. The state contains MuJoCo positions and velocities. Set `observation="rgb"` for images from the `agentview` camera. The seven actions control translation, rotation and the gripper. Success gives reward 1 and ends the episode. The default time limit is 1,000 steps, adjustable with `max_episode_steps`.
+Each lane samples a saved initial state for the task. The state contains MuJoCo positions and velocities. By default, reset runs five zero-action steps before returning the observation, following the [LIBERO evaluation loop](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/8f1084e3132a39270c3a13ebe37270a43ece2a01/libero/lifelong/metric.py#L117-L124). These steps do not count toward the episode limit. Set `settle_steps=0` to start directly from the saved state. Set `observation="rgb"` for images from the `agentview` camera. The seven actions control translation, rotation and the gripper. Success gives reward 1 and ends the episode. The default time limit is 1,000 steps, adjustable with `max_episode_steps`.
 
 ### Load a LIBERO demonstration
 

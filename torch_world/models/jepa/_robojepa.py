@@ -58,6 +58,8 @@ class RoboJEPA(WorldModel):
     ):
         super().__init__()
         self.window = window
+        if rollout_steps < 1:
+            raise ValueError("rollout_steps must be positive")
         self.rollout_steps = rollout_steps
         self.encoder = encoder.requires_grad_(False).eval() if encoder is not None else None
         self.embed = nn.Linear(embed_dim, predictor_dim)
@@ -141,11 +143,15 @@ class RoboJEPA(WorldModel):
     ) -> dict[str, Tensor]:
         """``z`` ``(B, T, V, H, W, D)`` encoder features, ``actions`` ``(B, T, A)`` and ``states`` ``(B, T, S)``."""
         z = F.layer_norm(z, z.shape[-1:])
-        tf = self.predict(z[:, :-1], actions[:, :-1], None if states is None else states[:, :-1], embodiment)
+        steps = z.size(1) - 1
+        if steps < 1 or actions.size(1) not in (steps, steps + 1):
+            raise ValueError("Expected one action per transition and an optional final padding action")
+        tf = self.predict(z[:, :-1], actions[:, :steps], None if states is None else states[:, :-1], embodiment)
         tf_loss = (tf - z[:, 1:]).abs().mean()
         ar = torch.cat([z[:, :1], tf[:, :1]], dim=1)
-        for n in range(1, self.rollout_steps):
+        horizon = min(steps, self.rollout_steps)
+        for n in range(1, horizon):
             s = None if states is None else states[:, : n + 1]
             ar = torch.cat([ar, self.predict(ar, actions[:, : n + 1], s, embodiment)[:, -1:]], dim=1)
-        ar_loss = (ar[:, 1:] - z[:, 1 : self.rollout_steps + 1]).abs().mean()
+        ar_loss = (ar[:, 1:] - z[:, 1 : horizon + 1]).abs().mean()
         return {"loss": tf_loss + ar_loss, "tf_loss": tf_loss, "rollout_loss": ar_loss}

@@ -242,3 +242,19 @@ def test_libero_stove_reset_frame():
         assert torch.equal(env.render_goal_frame(), start)
         assert torch.equal(env.render_frame(), lit)
         assert env.transition.terminated.all() and not env.transition.truncated.any()
+
+
+@pytest.mark.skipif(importlib.util.find_spec("libero") is None, reason="requires hf-libero")
+def test_libero_settles_before_scored_steps():
+    from torch_world.envs import LIBERO
+
+    with LIBERO("goal", 0, max_episode_steps=1) as env:
+        initial = env.reset(seed=1000)
+        assert env.elapsed.item() == 0 and not env.transition.done.item()
+        env.step(torch.zeros(1, 7))
+        assert env.transition.truncated.item()
+    with LIBERO("goal", 0, settle_steps=0) as raw:
+        raw.reset(seed=1000)
+        for _ in range(5):
+            obs = raw.step(torch.zeros(1, 7))
+        torch.testing.assert_close(initial, obs)

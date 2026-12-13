@@ -138,3 +138,32 @@ def test_robojepa_rollout_pads_states():
     z = torch.randn(2, 1, 2, 3, 3, 16)
     out = model.rollout(z, torch.randn(2, 4, 3), torch.randn(2, 1, 2))
     assert out.shape == (2, 5, 2, 3, 3, 16)
+
+
+def test_robojepa_uses_one_action_per_transition():
+    model = robojepa(rollout_steps=3).eval()
+    z = torch.randn(2, 4, 2, 3, 3, 16)
+    actions = torch.randn(2, 3, 3)
+    states = torch.randn(2, 4, 2)
+    expected = model(z, torch.cat([actions, torch.zeros_like(actions[:, :1])], 1), states)
+    actual = model(z, actions, states)
+    for key in expected:
+        torch.testing.assert_close(actual[key], expected[key])
+
+
+def test_robojepa_short_window_rolls_only_available_transitions():
+    model = robojepa(rollout_steps=3).eval()
+    z = torch.randn(2, 2, 2, 3, 3, 16)
+    actions = torch.randn(2, 1, 3)
+    states = torch.randn(2, 2, 2)
+    losses = model(z, actions, states)
+    torch.testing.assert_close(losses["tf_loss"], losses["rollout_loss"])
+    with pytest.raises(ValueError, match="transition"):
+        model(z, actions[:, :0], states)
+    with pytest.raises(ValueError, match="transition"):
+        model(z[:, :1], actions, states[:, :1])
+
+
+def test_robojepa_rejects_empty_rollout():
+    with pytest.raises(ValueError, match="rollout_steps"):
+        robojepa(rollout_steps=0)

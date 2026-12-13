@@ -21,10 +21,13 @@ class LIBERO(MujocoLanes):
         render_size=None,
         device=None,
         max_episode_steps=1000,
+        settle_steps=5,
     ):
         self.spec = get_spec(f"LIBERO/{suite}/{task_id}")
         if max_episode_steps < 1:
             raise ValueError("max_episode_steps must be positive")
+        if not isinstance(settle_steps, int) or settle_steps < 0:
+            raise ValueError("settle_steps must be a nonnegative integer")
         try:
             from libero.libero import benchmark
         except ImportError as exc:
@@ -44,8 +47,10 @@ class LIBERO(MujocoLanes):
             "quality": quality,
             "render_size": render_size,
             "max_episode_steps": max_episode_steps,
+            "settle_steps": settle_steps,
         }
         self.max_episode_steps = max_episode_steps
+        self.settle_steps = settle_steps
         tasks = benchmark.get_benchmark(f"libero_{suite}")()
         self.instruction = tasks.get_task(task_id).language
         self._initial_states = tasks.get_task_init_states(task_id)
@@ -86,6 +91,8 @@ class LIBERO(MujocoLanes):
         env.robots[0].gripper.current_action.fill(0)
         index = np.random.default_rng(seed).integers(len(self._initial_states))
         env.set_init_state(self._initial_states[index])
+        for _ in range(self.settle_steps):
+            env.step(np.zeros(self.action_dim))
         self._start_site_rgba[lane] = env.sim.model.site_rgba.copy()
         return self._state(lane)
 

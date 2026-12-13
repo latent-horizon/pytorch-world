@@ -28,7 +28,7 @@ out = model(z, actions, states, embodiment)         # {"loss", "tf_loss", "rollo
 actions = planner(model, z[:, :1], goal, states=states[:, :1], embodiment=ids)
 ```
 
-`forward` takes encoder features, so they can be precomputed. During rollouts, states past the given ones repeat the last known state. `cost` is L1.
+`forward` accepts precomputed features. For T frames, supply T − 1 actions, optionally followed by a padding action. Autoregressive loss covers up to `rollout_steps` available transitions. During rollouts, states past the given ones repeat the last known state. `cost` is L1.
 
 ## Reference
 

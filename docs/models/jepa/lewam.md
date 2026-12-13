@@ -32,6 +32,8 @@ actions = LeWAMPlanner(num_samples=16, refinement_steps=3)(model, z, goal)
 # Execute the first action, observe again, then replan.
 ```
 
+At the beginning of an episode, pass a boolean `history_pad` of shape `(B, history)` to both `forward` and `sample_actions`. Mark missing history positions with `True` and keep the current observation unmasked. This also works with measured states.
+
 `predict_future(z, actions)` returns `num_states` latents spaced by `frameskip` environment steps. The legacy defaults predict every action step. `predict` and the generic `WorldModel.rollout` require `frameskip=1`; spaced models must use `predict_future` so a five-step prediction is never mistaken for a one-step transition. `sample_actions` and the planner return physical-unit actions bounded by ±`action_scale`. The default scale is one; use per-coordinate scales for mixed Cartesian/gripper controls. Supply `action_mean` and `action_std`, fitted on training data only, for reference z-score normalization. Physical bounds apply after denormalization; a valid action several standard deviations from the mean is not truncated to one standard deviation.
 
 ## Implemented scope

@@ -149,3 +149,14 @@ def test_cost_on_selects_part_of_the_state():
     assert torch.allclose(dreamer().cost(z, goal), torch.full((2,), 0.5))
     with pytest.raises(ValueError):
         dreamer(cost_on="pixels")
+
+
+@pytest.mark.parametrize("kwargs, continuation", [({}, 0.0), ({"soft_continuation": True}, 0.5)])
+def test_imagination_continuation_weights(kwargs, continuation):
+    model = dreamer(horizon=2, discount=0.9, **kwargs).eval()
+    with torch.no_grad():
+        model.cont[-1].weight.zero_()
+        model.cont[-1].bias.zero_()
+        loss = model.actor_critic_loss(model.initial(1))["critic_loss"]
+    expected = (1 + 0.9 * continuation) * torch.log(torch.tensor(float(len(model.bins))))
+    torch.testing.assert_close(loss, expected)

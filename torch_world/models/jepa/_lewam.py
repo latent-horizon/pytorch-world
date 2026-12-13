@@ -362,6 +362,7 @@ class LeWAM(WorldActionModel):
         *,
         goal_pixels: Tensor | None = None,
         goal_states: Tensor | None = None,
+        history_pad: Tensor | None = None,
         action_valid: Tensor | None = None,
         remaining: Tensor | None = None,
         generator: torch.Generator | None = None,
@@ -388,7 +389,7 @@ class LeWAM(WorldActionModel):
         noise = torch.randn(target.shape, device=target.device, dtype=target.dtype, generator=generator)
         time = torch.rand(z.size(0), device=z.device, dtype=z.dtype, generator=generator)
         noisy = interpolate(noise, target, time)
-        predicted, velocity = self.joint_prediction(z[:, :h], target, noisy, time, goal, remaining)
+        predicted, velocity = self.joint_prediction(z[:, :h], target, noisy, time, goal, remaining, history_pad)
         dynamics = self._distance(predicted, z[:, h:]).mean()
         error = (velocity - velocity_target(noise, target)).square().mean(-1)
         if action_valid is None:

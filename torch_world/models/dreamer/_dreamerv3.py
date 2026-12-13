@@ -157,6 +157,7 @@ class DreamerV3(WorldModel):
         min_std: float = 0.1,
         max_std: float = 1.0,
         actor_grad: str = "dynamics",
+        soft_continuation: bool = False,
         sample: bool = False,
         cost_on: str = "full",
     ):
@@ -169,6 +170,7 @@ class DreamerV3(WorldModel):
         self.unimix, self.free_nats, self.dyn_coef, self.rep_coef = unimix, free_nats, dyn_coef, rep_coef
         self.horizon, self.discount, self.lam, self.entropy_coef = horizon, discount, lam, entropy_coef
         self.slow_reg, self.retnorm_decay, self.min_std, self.max_std = slow_reg, retnorm_decay, min_std, max_std
+        self.soft_continuation = soft_continuation
         self.actor_grad, self.sample, self.cost_on = actor_grad, sample, cost_on
         self.feat_dim = feat = deter_dim + stoch * classes
         if encoder is None:
@@ -324,7 +326,8 @@ class DreamerV3(WorldModel):
         continue flags ``cont`` ``(N,)`` default to 1. Neither loss updates the world model."""
         start = start.detach()
         states, actions = self.imagine(start, frozen=True)
-        conts = (_frozen(self.cont, states[:, 1:]).squeeze(-1) > 0).to(start)  # the mode, as in the reference
+        logits = _frozen(self.cont, states[:, 1:]).squeeze(-1)
+        conts = logits.sigmoid() if self.soft_continuation else (logits > 0).to(start)
         rewards = two_hot_inv(_frozen(self.reward, states[:, 1:]), self.bins)
         values = self.value(states, frozen=True)
         rets = self.lambda_returns(rewards, conts, values)

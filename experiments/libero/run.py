@@ -78,13 +78,21 @@ class DemoPlanner:
         self.controls = torch.cat(plans).reshape(-1, 4, 28)
         self.states = torch.cat(poses)
 
-    def __call__(self, model, z, goal, history):
+    def candidates(self, history):
         distance = (self.history - history).abs().mean((1, 2))
         ids = distance.topk(min(32, len(distance)), largest=False).indices
+        return ids, distance[ids]
+
+    def nearest(self, history):
+        ids, _ = self.candidates(history)
+        return self.controls[ids[:1]]
+
+    def __call__(self, model, z, goal, history):
+        ids, distance = self.candidates(history)
         poses = self.states[ids]
-        poses[:, 0] = history[:, -1]
+        poses = history[:, -1:] + (poses - poses[:, :1])
         rollout = model.rollout(z.expand(len(ids), *z.shape[1:]), self.controls[ids], states=poses)
-        score = model.cost(rollout, goal) + 0.1 * distance[ids]
+        score = model.cost(rollout, goal) + 0.1 * distance
         return self.controls[ids[score.argmin()]][None]
 
 
@@ -140,6 +148,8 @@ def build_model(name, actions, backbone):
             classes=8,
             hidden_dim=96,
             num_bins=51,
+            actor_grad="reinforce",
+            soft_continuation=True,
             horizon=5,
         )
         model.bins.copy_(torch.linspace(-1, 1, model.bins.numel()))
@@ -151,12 +161,15 @@ def train(name, episodes, updates, backbone=None):
     torch.manual_seed(0)
     lengths = torch.tensor([d["observations"].size(1) for d in episodes])
     offsets = lengths.cumsum(0) - lengths
-    pixels = torch.cat([d["observations"][0] for d in episodes]).float() / 255
     actions = torch.cat([d["actions"][0] for d in episodes])
-    model = build_model(name, actions, backbone)
     states = torch.cat([d["states"][0] for d in episodes])
     mean, std = states.mean(0), states.std(0).clamp_min(0.001)
     states = (states - mean) / std
+    if name == "nearest":
+        return DemoPlanner(states, actions, lengths.tolist()), (mean, std, None), []
+    model = build_model(name, actions, backbone)
+    if name != "bc":
+        pixels = torch.cat([d["observations"][0] for d in episodes]).float() / 255
     if name == "robojepa":
         features = torch.cat([model.encode(x[None])[0] for x in pixels.split(32)])
         darker = torch.cat([model.encode(x[None] * 0.7)[0] for x in pixels.split(32)])
@@ -179,7 +192,8 @@ def train(name, episodes, updates, backbone=None):
         frame = offsets[episode] + start
         action = frame - episode
         if name in ("lewam", "bc"):
-            history = (start[:, None] + torch.tensor([-8, -4, 0])).clamp_min(0) + offsets[episode, None]
+            steps = start[:, None] + torch.tensor([-8, -4, 0])
+            history = steps.clamp_min(0) + offsets[episode, None]
             controls = actions[action[:, None] + torch.arange(4)]
             if name == "bc":
                 loss = F.mse_loss(model(states[history]), controls.flatten(1))
@@ -193,6 +207,7 @@ def train(name, episodes, updates, backbone=None):
                     states[frames],
                     goal_pixels=views[:, -1],
                     goal_states=states[goal],
+                    history_pad=steps < 0,
                 )
                 loss = output["loss"]
         else:
@@ -208,7 +223,7 @@ def train(name, episodes, updates, backbone=None):
                 loss = output["loss"] + 5 * output["reward_loss"] + 30 * imitation
             else:
                 view = darker if torch.rand(()) < 0.5 else features
-                loss = model(view[frames], F.pad(controls, (0, 0, 0, 1)), states[frames])["loss"]
+                loss = model(view[frames], controls, states[frames])["loss"]
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         norms = model.clip_grad_norm() if dreaming else [nn.utils.clip_grad_norm_(model.parameters(), 1.0)]
@@ -254,7 +269,7 @@ class Policy(RecedingHorizon):
         indices = list(robot._ref_joint_pos_indexes) + list(robot._ref_gripper_joint_pos_indexes)
         state = torch.as_tensor(lane.sim.data.qpos[indices], dtype=torch.float32)
         q = ((state - self.mean) / self.std)[None]
-        if not isinstance(self.model, BehaviorCloning):
+        if not isinstance(self.model, (BehaviorCloning, DemoPlanner)):
             pixels = self.env.render_frame()
             if pixels.shape[-2:] != (64, 64):
                 pixels = resize_images(pixels.movedim(1, -1), 64)
@@ -269,12 +284,15 @@ class Policy(RecedingHorizon):
         current = self.model.encode(x[:, None], q[:, None]) if isinstance(self.model, LeWAM) else q[:, None]
         self.history = (self.history + [current])[-3:]
         history = torch.cat([self.history[0]] * (3 - len(self.history)) + self.history, 1)
+        if isinstance(self.model, DemoPlanner):
+            return self.model.nearest(history)
         if isinstance(self.model, BehaviorCloning):
             return self.model(history)[:, None]
         if isinstance(self.model, RoboJEPA):
             z = self.model.encode(x[:, None])
             return self.planner(self.model, z, self.waypoints(z[:, 0]), history)
-        return self.model.sample_actions(history, self.targets).reshape(1, 1, 28)
+        pad = torch.arange(3)[None] < 3 - len(self.history)
+        return self.model.sample_actions(history, self.targets, history_pad=pad).reshape(1, 1, 28)
 
 
 def evaluate(env, model, targets, seeds):
@@ -291,7 +309,7 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("task")
-    parser.add_argument("model", choices=["lewam", "robojepa", "dreamerv3", "bc"])
+    parser.add_argument("model", choices=["lewam", "robojepa", "dreamerv3", "bc", "nearest"])
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--updates", type=int, default=400)
     args = parser.parse_args()
@@ -306,7 +324,8 @@ def main():
     seeds = [int(s) for s in row["seeds"].split()]
     with make(args.task, render_size=64, max_episode_steps=int(row["cap"])) as env:
         scores = evaluate(env, model, targets, seeds)
-    print(f"loss={losses[-1]:.5f} successes={scores['success'].sum().item()} episodes={len(seeds)}")
+    loss = f"loss={losses[-1]:.5f} " if losses else ""
+    print(f"{loss}successes={scores['success'].sum().item()} episodes={len(seeds)}")
 
 
 if __name__ == "__main__":
