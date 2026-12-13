@@ -1,4 +1,5 @@
 from torch_world.datasets.latents import LatentClips, write_latent_shard
+from torch_world.datasets.libero import load_libero
 from torch_world.datasets.medmnist import MedicalVQA, MedMNIST
 from torch_world.datasets.ocbench import load_ocbench
 from torch_world.datasets.ogbench import load_ogbench
@@ -12,6 +13,7 @@ __all__ = [
     "MedMNIST",
     "MedicalVQA",
     "TrajectoryDataset",
+    "load_libero",
     "load_ocbench",
     "load_ogbench",
     "load_robocasa",

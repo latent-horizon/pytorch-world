@@ -210,6 +210,21 @@ with make("LIBERO/spatial/0", batch_size=2) as env:
 
 Each lane samples a saved initial state for the task. The state contains MuJoCo positions and velocities. Set `observation="rgb"` for images from the `agentview` camera. The seven actions control translation, rotation and the gripper. Success gives reward 1 and ends the episode. The default time limit is 1,000 steps, adjustable with `max_episode_steps`.
 
+### Load a LIBERO demonstration
+
+Install `h5py` to read the original [LIBERO HDF5 files](https://huggingface.co/datasets/yifengzhu-hf/LIBERO-datasets). The [recording script](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/scripts/create_dataset.py) saves each observation after the action at the same index. `load_libero` drops the first action, reward and done flag so that action `t` moves observation `t` to observation `t + 1`.
+
+```python
+from torch_world.datasets import load_libero
+
+demo = load_libero("open_the_middle_drawer_of_the_cabinet_demo.hdf5", episode=0, size=64)
+pixels = demo["observations"].float() / 255
+current, following = pixels[:, :-1], pixels[:, 1:]
+actions = demo["actions"]
+```
+
+For T recorded images, `observations` contains upright uint8 agent views of shape `(1, T, 3, size, size)`. The `states` tensor contains seven arm joint angles and two gripper positions per image, distinct from the simulator's full state. `actions` has shape `(1, T - 1, 7)`. `rewards` and `terminated` have shape `(1, T - 1)`. Sample windows within each demonstration to preserve terminal boundaries.
+
 ## RoboCasa
 
 [RoboCasa](https://robocasa.ai) kitchen tasks run behind the same protocol through `RoboCasa`, which steps one upstream robosuite environment per batch lane. Its 50 target tasks are registered as `RoboCasa/<task>`; `RoboCasa(task)` builds any of its 365 tasks.
