@@ -7,7 +7,7 @@ from torch_world.evaluation import benchmark
 from torch_world.losses import SIGReg
 from torch_world.models import DreamerV3, LeWAM, RoboJEPA
 from torch_world.nn import CLSEncoder, PatchTokens
-from torch_world.planning import CEM, RecedingHorizon
+from torch_world.planning import RecedingHorizon
 
 
 def sample_windows(lengths, steps, batch_size, terminal=0):
@@ -45,6 +45,49 @@ class Waypoints:
         return self.path[min(self.position + 16, len(self.path) - 1)][None]
 
 
+def augment(pixels):
+    gain = torch.empty(len(pixels), 1, 1, 1, 1).uniform_(0.7, 1.15)
+    return (pixels * gain).clamp(0, 1)
+
+
+def dreamer_input(pixels, states):
+    pooled = F.avg_pool2d(pixels.reshape(-1, 3, 64, 64), 8).reshape(*states.shape[:-1], 192)
+    return torch.cat([pooled - pooled.mean(-1, keepdim=True), states], -1)
+
+
+class BehaviorCloning(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(27, 128), nn.ReLU(), nn.Linear(128, 128), nn.ReLU(), nn.Linear(128, 28), nn.Tanh()
+        )
+
+    def forward(self, history):
+        return self.net(history.flatten(1))
+
+
+class DemoPlanner:
+    def __init__(self, states, actions, lengths):
+        histories, plans, poses = [], [], []
+        for q, a in zip(states.split(lengths), actions.split([n - 1 for n in lengths]), strict=True):
+            t = torch.arange(len(a) - 3)[:, None]
+            histories.append(q[(t + torch.tensor([-8, -4, 0])).clamp_min(0)])
+            plans.append(a[(t + torch.arange(16)).clamp_max(len(a) - 1)])
+            poses.append(q[(t + torch.arange(0, 16, 4)).clamp_max(len(a))])
+        self.history = torch.cat(histories)
+        self.controls = torch.cat(plans).reshape(-1, 4, 28)
+        self.states = torch.cat(poses)
+
+    def __call__(self, model, z, goal, history):
+        distance = (self.history - history).abs().mean((1, 2))
+        ids = distance.topk(min(32, len(distance)), largest=False).indices
+        poses = self.states[ids]
+        poses[:, 0] = history[:, -1]
+        rollout = model.rollout(z.expand(len(ids), *z.shape[1:]), self.controls[ids], states=poses)
+        score = model.cost(rollout, goal) + 0.1 * distance[ids]
+        return self.controls[ids[score.argmin()]][None]
+
+
 class PooledPatches(nn.Module):
     def __init__(self, backbone):
         super().__init__()
@@ -56,6 +99,8 @@ class PooledPatches(nn.Module):
 
 
 def build_model(name, actions, backbone):
+    if name == "bc":
+        return BehaviorCloning()
     if name == "lewam":
         return LeWAM(
             CLSEncoder(img_size=64, patch_size=8, embed_dim=64, depth=2, num_heads=4),
@@ -76,18 +121,20 @@ def build_model(name, actions, backbone):
         return RoboJEPA(
             embed_dim=384,
             action_dim=28,
+            state_dim=9,
             predictor_dim=64,
             depth=2,
             num_heads=4,
             mlp_ratio=2,
-            rollout_steps=2,
+            rollout_steps=3,
             encoder=PooledPatches(backbone),
         )
     if name == "dreamerv3":
-        return DreamerV3(
+        model = DreamerV3(
             action_dim=28,
-            img_size=64,
-            cnn_depth=4,
+            encoder=nn.Sequential(nn.Linear(201, 128), nn.LayerNorm(128), nn.SiLU()),
+            decoder=nn.Sequential(nn.Linear(128, 128), nn.SiLU(), nn.Linear(128, 201)),
+            embed_dim=128,
             deter_dim=64,
             stoch=8,
             classes=8,
@@ -95,6 +142,8 @@ def build_model(name, actions, backbone):
             num_bins=51,
             horizon=5,
         )
+        model.bins.copy_(torch.linspace(-1, 1, model.bins.numel()))
+        return model
     raise ValueError(f"Unknown model {name}")
 
 
@@ -105,55 +154,61 @@ def train(name, episodes, updates, backbone=None):
     pixels = torch.cat([d["observations"][0] for d in episodes]).float() / 255
     actions = torch.cat([d["actions"][0] for d in episodes])
     model = build_model(name, actions, backbone)
-    if name == "lewam":
-        states = torch.cat([d["states"][0] for d in episodes])
-        mean, std = states.mean(0), states.std(0).clamp_min(0.001)
-        states = (states - mean) / std
-    elif name == "robojepa":
+    states = torch.cat([d["states"][0] for d in episodes])
+    mean, std = states.mean(0), states.std(0).clamp_min(0.001)
+    states = (states - mean) / std
+    if name == "robojepa":
         features = torch.cat([model.encode(x[None])[0] for x in pixels.split(32)])
-    else:
+        darker = torch.cat([model.encode(x[None] * 0.7)[0] for x in pixels.split(32)])
+    elif name == "dreamerv3":
         rewards = torch.cat([d["rewards"][0] for d in episodes])
         terminated = torch.cat([d["terminated"][0] for d in episodes])
 
     dreaming = name == "dreamerv3"
     optimizer = (
-        torch.optim.Adam(model.param_groups(actor_lr=3e-4))
+        torch.optim.Adam(model.param_groups(lr=1e-3, actor_lr=1e-3))
         if dreaming
         else torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=5e-4, weight_decay=1e-3)
     )
     model.train()
     losses = []
     for _ in range(updates):
-        start, episode = sample_windows(lengths, 4 if name == "lewam" else 12, 32, terminal=16 if dreaming else 0)
+        start, episode = sample_windows(
+            lengths, 4 if name in ("lewam", "bc") else 12, 32, terminal=16 if dreaming else 0
+        )
         frame = offsets[episode] + start
         action = frame - episode
-        if name == "lewam":
+        if name in ("lewam", "bc"):
             history = (start[:, None] + torch.tensor([-8, -4, 0])).clamp_min(0) + offsets[episode, None]
-            frames = torch.cat([history, frame[:, None] + torch.arange(1, 5)], dim=1)
-            goal = offsets[episode] + lengths[episode] - 1
             controls = actions[action[:, None] + torch.arange(4)]
-            output = model(
-                pixels[frames],
-                F.pad(controls, (0, 0, 2, 0)),
-                states[frames],
-                goal_pixels=pixels[goal],
-                goal_states=states[goal],
-            )
-            loss = output["loss"]
+            if name == "bc":
+                loss = F.mse_loss(model(states[history]), controls.flatten(1))
+            else:
+                goal = offsets[episode] + lengths[episode] - 1
+                frames = torch.cat([history, frame[:, None] + torch.arange(1, 5)], dim=1)
+                views = augment(pixels[torch.cat([frames, goal[:, None]], dim=1)])
+                output = model(
+                    views[:, :-1],
+                    F.pad(controls, (0, 0, 2, 0)),
+                    states[frames],
+                    goal_pixels=views[:, -1],
+                    goal_states=states[goal],
+                )
+                loss = output["loss"]
         else:
             ids = action[:, None] + torch.arange(12)
             controls = actions[ids].reshape(32, 3, 28)
             frames = frame[:, None] + torch.arange(0, 13, 4)
             if dreaming:
-                obs = pixels[frames]
+                obs = dreamer_input(augment(pixels[frames]), states[frames])
                 reward, done = chunk_targets(ids, rewards, terminated)
                 output = model(obs, controls, reward, done)
-                with torch.no_grad():
-                    posterior = model.encode(obs, controls)[:, :-1]
+                posterior = model.encode(obs, controls)[:, :-1]
                 imitation = F.mse_loss(model.act(posterior), controls)
-                loss = output["loss"] + 20 * output["reward_loss"] + 10 * imitation
+                loss = output["loss"] + 5 * output["reward_loss"] + 30 * imitation
             else:
-                loss = model(features[frames], F.pad(controls, (0, 0, 0, 1)))["loss"]
+                view = darker if torch.rand(()) < 0.5 else features
+                loss = model(view[frames], F.pad(controls, (0, 0, 0, 1)), states[frames])["loss"]
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         norms = model.clip_grad_norm() if dreaming else [nn.utils.clip_grad_norm_(model.parameters(), 1.0)]
@@ -165,14 +220,14 @@ def train(name, episodes, updates, backbone=None):
         losses.append(loss.item())
     model.eval()
     if name == "robojepa":
-        targets = Waypoints(features.split(lengths.tolist()))
+        targets = (Waypoints(features.split(lengths.tolist())), DemoPlanner(states, actions, lengths.tolist()))
     elif name == "lewam":
         with torch.no_grad():
             last = lengths[0] - 1
-            targets = (mean, std, model.encode(pixels[last][None, None], states[last][None, None])[:, 0])
+            targets = model.encode(pixels[last][None, None], states[last][None, None])[:, 0]
     else:
         targets = None
-    return model, targets, losses
+    return model, (mean, std, targets), losses
 
 
 class Policy(RecedingHorizon):
@@ -180,43 +235,46 @@ class Policy(RecedingHorizon):
         if env.batch_size != 1:
             raise ValueError("Evaluate one LIBERO start at a time")
         super().__init__(self._plan_chunk, action_dim=7)
-        self.model, self.targets, self.env = model, targets, env
-        self.planner = CEM(
-            horizon=4, action_dim=28, num_samples=96, num_elites=12, iterations=4, bounds=(-1, 1), keep_mean=True
-        )
+        self.model, self.env = model, env
+        self.mean, self.std, self.targets = targets
+        if isinstance(model, RoboJEPA):
+            self.waypoints, self.planner = self.targets
         self.reset()
 
     def reset(self):
         super().reset()
         self.history = []
-        self.state = None
-        self.previous = torch.zeros(1, 28)
-        if isinstance(self.targets, Waypoints):
-            self.targets.reset()
+        self.actions = []
+        if isinstance(self.model, RoboJEPA):
+            self.waypoints.reset()
 
     def _plan_chunk(self, observation):
-        pixels = self.env.render_frame()
-        if pixels.shape[-2:] != (64, 64):
-            pixels = resize_images(pixels.movedim(1, -1), 64)
-        x = pixels.float() / 255
-        if isinstance(self.model, DreamerV3):
-            if self.state is None:
-                self.state = self.model.initial(1)
-            self.state = self.model.step(self.state, self.previous, x)
-            self.previous = self.model.act(self.state)
-            return self.previous[:, None]
-        if isinstance(self.model, RoboJEPA):
-            z = self.model.encode(x[:, None])
-            return self.planner(self.model, z, self.targets(z[:, 0]))
-        mean, std, goal = self.targets
         lane = self.env.envs[0]
         robot = lane.robots[0]
         indices = list(robot._ref_joint_pos_indexes) + list(robot._ref_gripper_joint_pos_indexes)
         state = torch.as_tensor(lane.sim.data.qpos[indices], dtype=torch.float32)
-        z = self.model.encode(x[:, None], ((state - mean) / std)[None, None])
-        self.history = (self.history + [z])[-self.model.history :]
-        history = [self.history[0]] * (self.model.history - len(self.history)) + self.history
-        return self.model.sample_actions(torch.cat(history, 1), goal).reshape(1, 1, 28)
+        q = ((state - self.mean) / self.std)[None]
+        if not isinstance(self.model, BehaviorCloning):
+            pixels = self.env.render_frame()
+            if pixels.shape[-2:] != (64, 64):
+                pixels = resize_images(pixels.movedim(1, -1), 64)
+            x = pixels.float() / 255
+        if isinstance(self.model, DreamerV3):
+            self.history = (self.history + [dreamer_input(x, q)])[-3:]
+            actions = torch.stack(self.actions, 1) if self.actions else None
+            posterior = self.model.encode(torch.stack(self.history, 1), actions)
+            action = self.model.act(posterior[:, -1])
+            self.actions = (self.actions + [action])[-2:]
+            return action[:, None]
+        current = self.model.encode(x[:, None], q[:, None]) if isinstance(self.model, LeWAM) else q[:, None]
+        self.history = (self.history + [current])[-3:]
+        history = torch.cat([self.history[0]] * (3 - len(self.history)) + self.history, 1)
+        if isinstance(self.model, BehaviorCloning):
+            return self.model(history)[:, None]
+        if isinstance(self.model, RoboJEPA):
+            z = self.model.encode(x[:, None])
+            return self.planner(self.model, z, self.waypoints(z[:, 0]), history)
+        return self.model.sample_actions(history, self.targets).reshape(1, 1, 28)
 
 
 def evaluate(env, model, targets, seeds):
@@ -233,7 +291,7 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("task")
-    parser.add_argument("model", choices=["lewam", "robojepa", "dreamerv3"])
+    parser.add_argument("model", choices=["lewam", "robojepa", "dreamerv3", "bc"])
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--updates", type=int, default=400)
     args = parser.parse_args()
@@ -242,8 +300,7 @@ def main():
     if args.task not in tasks:
         parser.error(f"Unknown task {args.task}")
     row = tasks[args.task]
-    count = 16 if args.model == "lewam" else 8
-    episodes = [load_libero(args.dataset, int(i)) for i in row["demos"].split()[:count]]
+    episodes = [load_libero(args.dataset, int(i)) for i in row["demos"].split()]
     backbone = torch.hub.load("facebookresearch/dinov2", "dinov2_vits14") if args.model == "robojepa" else None
     model, targets, losses = train(args.model, episodes, args.updates, backbone)
     seeds = [int(s) for s in row["seeds"].split()]

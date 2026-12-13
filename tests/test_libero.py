@@ -81,7 +81,7 @@ def test_robojepa_loss_uses_final_libero_frame():
     from experiments.libero.run import train
 
     pixels = torch.zeros(1, 13, 3, 64, 64, dtype=torch.uint8)
-    demo = {"observations": pixels, "actions": torch.zeros(1, 12, 7)}
+    demo = {"observations": pixels, "actions": torch.zeros(1, 12, 7), "states": torch.zeros(1, 13, 9)}
     _, _, original = train("robojepa", [demo], 1, Encoder())
     pixels[0, -1, 0] = 255
     _, _, changed = train("robojepa", [demo], 1, Encoder())
@@ -104,15 +104,19 @@ def test_libero_evaluate_default_render_size():
         assert scores["lengths"].tolist() == [1]
 
 
-@pytest.mark.parametrize("name", ["lewam", "robojepa", "dreamerv3"])
-def test_libero_model_update_and_policy_reset(name):
+@pytest.fixture
+def policy_env():
     from types import SimpleNamespace
-
-    from experiments.libero.run import Policy, train
 
     robot = SimpleNamespace(_ref_joint_pos_indexes=list(range(7)), _ref_gripper_joint_pos_indexes=[7, 8])
     lane = SimpleNamespace(robots=[robot], sim=SimpleNamespace(data=SimpleNamespace(qpos=np.zeros(9))))
-    env = SimpleNamespace(batch_size=1, envs=[lane], render_frame=lambda: torch.zeros(1, 3, 64, 64))
+    return SimpleNamespace(batch_size=1, envs=[lane], render_frame=lambda: torch.zeros(1, 3, 64, 64))
+
+
+@pytest.mark.parametrize("name", ["lewam", "robojepa", "dreamerv3", "bc"])
+def test_libero_model_update_and_policy_reset(name, policy_env):
+    from experiments.libero.run import Policy, train
+
     episodes = [
         {
             "observations": torch.randint(256, (1, n, 3, 64, 64), dtype=torch.uint8),
@@ -125,7 +129,7 @@ def test_libero_model_update_and_policy_reset(name):
     ]
     model, targets, losses = train(name, episodes, 1, Encoder())
     assert len(losses) == 1 and np.isfinite(losses[0])
-    policy = Policy(model, targets, env)
+    policy = Policy(model, targets, policy_env)
     with torch.no_grad():
         torch.manual_seed(3)
         first = policy(None)
@@ -148,9 +152,13 @@ def test_libero_paired_episode_results():
         episodes = list(csv.DictReader(file))
 
     assert len(tasks) == 130 and len(episodes) == 390
-    models = ("lewam", "robojepa", "dreamerv3")
-    policies = (*models, "baseline_lewam", "baseline_robojepa", "baseline_dreamerv3", "three_frame_robojepa")
+    models = ("lewam", "robojepa", "dreamerv3", "bc")
+    policies = [*models, "three_frame_robojepa", "unbounded_dreamerv3"]
+    for prefix in ("baseline", "previous"):
+        policies.extend(f"{prefix}_{name}" for name in models if name != "bc")
     for task, summary in tasks.items():
+        demos = summary["demos"].split()
+        assert len(demos) == len(set(demos)) == 16 and "8" not in demos
         starts = [row for row in episodes if row["task"] == task]
         assert len(starts) == len({row["start"] for row in starts}) == 3
         assert {row["seed"] for row in starts} == set(summary["seeds"].split())
@@ -163,3 +171,63 @@ def test_libero_paired_episode_results():
                 steps = int(row[f"{policy}_steps"])
                 assert 0 < steps <= int(row["cap"])
                 assert row[policy] == "1" or steps == int(row["cap"])
+
+
+def test_libero_demo_candidates_stay_in_episode():
+    from experiments.libero.run import DemoPlanner
+
+    states = torch.arange(26).float().view(26, 1)
+    actions = torch.cat([torch.full((12, 7), value) for value in (-1.0, 1.0)])
+    planner = DemoPlanner(states, actions, [13, 13])
+    assert planner.controls.shape == (18, 4, 28)
+    assert (planner.controls[:9] == -1).all() and (planner.controls[9:] == 1).all()
+    assert planner.history[9, :, 0].tolist() == [13, 13, 13]
+    assert planner.history[-1, :, 0].tolist() == [13, 17, 21]
+
+
+def test_libero_dreamer_observations_and_lighting():
+    from experiments.libero.run import augment, dreamer_input
+
+    pixels = torch.full((8, 4, 3, 64, 64), 0.5)
+    states = torch.randn(8, 4, 9)
+    changed = augment(pixels)
+    assert torch.equal(changed[:, 0], changed[:, -1])
+    assert not torch.equal(changed, pixels)
+    obs = dreamer_input(pixels, states)
+    assert torch.equal(obs[..., -9:], states)
+    assert torch.equal(obs[:, 0], dreamer_input(pixels[:, 0], states[:, 0]))
+
+
+def test_libero_planner_ranks_recorded_controls_with_current_state():
+    from experiments.libero.run import DemoPlanner
+
+    class Model:
+        def rollout(self, z, actions, states):
+            assert (states[:, 0] == 0.5).all()
+            return actions
+
+        def cost(self, rollout, goal):
+            return (rollout[:, 0] - goal).abs().mean(-1)
+
+    planner = DemoPlanner(torch.zeros(10, 9), torch.cat([torch.ones(4, 7), -torch.ones(4, 7)]), [5, 5])
+    for value in (-1.0, 1.0):
+        goal = torch.full((1, 28), value)
+        plan = planner(Model(), torch.zeros(1, 1, 1), goal, torch.full((1, 3, 9), 0.5))
+        assert torch.equal(plan[:, 0], goal)
+    assert not planner.states.any()
+
+
+def test_libero_dreamer_replans_with_training_context(policy_env):
+    from experiments.libero.run import Policy, build_model
+
+    model = build_model("dreamerv3", None, None).eval()
+    policy = Policy(model, (torch.zeros(9), torch.ones(9), None), policy_env)
+    actions = []
+    with torch.no_grad():
+        for i in range(4):
+            policy_env.envs[0].sim.data.qpos.fill(i)
+            actions.append(torch.cat([policy(None) for _ in range(4)], dim=1))
+        obs = torch.zeros(1, 3, 201)
+        obs[..., -9:] = torch.arange(1, 4)[:, None]
+        posterior = model.encode(obs, torch.stack(actions[1:3], 1))
+        torch.testing.assert_close(actions[-1], model.act(posterior[:, -1]))
