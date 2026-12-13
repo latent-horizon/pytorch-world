@@ -8,7 +8,7 @@ export const POSTS = [
     date: 'December 2026',
     title: 'What a manipulation world model learns, and how far it plans',
     summary:
-      'One RoboJEPA recipe on eight OGBench, RoboCasa and RoboDojo tasks. It learns what the actions do, and once the planner stays near the data it reaches 91% of cube goals 25 steps away; goals hundreds of steps away stay at 0%.',
+      'One RoboJEPA recipe on eight OGBench, RoboCasa and RoboDojo tasks. It learns what the actions do, and once the planner stays near the data it reaches 91% of cube goals 25 steps away; the OGBench benchmark goals, as close but with the arm at rest in the goal image, stay at 0% for every planner.',
     image: manipulation,
     tags: ['JEPA', 'manipulation', 'planning']
   },

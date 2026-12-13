@@ -1,0 +1,7 @@
+task,method,episodes,solved,steps,spearman,rises,peak,solved_cost
+cube-single,pixels,20,20,46,0.18,0.475,1.143,0.916
+cube-single,dinov2,20,20,46,0.039,0.432,1.162,1.058
+cube-single,vjepa21,20,20,46,0.262,0.339,1.099,0.907
+cube-double,pixels,20,20,92,0.428,0.334,1.11,0.908
+cube-double,dinov2,20,20,92,0.502,0.421,1.15,0.974
+cube-double,vjepa21,20,20,92,0.473,0.4,1.078,0.923
