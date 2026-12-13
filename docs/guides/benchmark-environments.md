@@ -1,6 +1,6 @@
 # Benchmark experiments
 
-`torch_world` works with 238 environments: 53 built-in tasks, 13 from OGBench, 28 from OCBench, 52 from the DeepMind Control Suite, Meta-World, ManiSkill and MyoSuite, 50 from RoboCasa and 42 from RoboDojo. `torch_world.envs` registers the 53 built-in tasks: 48 original task implementations (12 planning puzzles in five families, 13 mini-golf holes, 18 MuJoCo scenes, two Newton control systems and three Isaac Lab tabletop tasks) and benchmark recipes for the five original environments. It also registers 13 [OGBench](#ogbench) tasks, 28 [OCBench](#ocbench) tasks, 52 tasks from four [external suites](#external-suites) and 50 [RoboCasa](#robocasa) tasks, and serves policies to [RoboDojo](#robodojo). Every task runs through one experiment protocol: `run_experiment` trains a world model on random-action data and compares model-based planning with random actions. The [Environments](../environments/index.md) page lists every task by category; to add one, see [Bring your own environment](custom-environment.md).
+`torch_world` works with 368 environments: 53 built-in tasks, 13 from OGBench, 28 from OCBench, 52 from the DeepMind Control Suite, Meta-World, ManiSkill and MyoSuite, 130 from LIBERO, 50 from RoboCasa and 42 from RoboDojo. `torch_world.envs` registers the 53 built-in tasks: 48 original task implementations (12 planning puzzles in five families, 13 mini-golf holes, 18 MuJoCo scenes, two Newton control systems and three Isaac Lab tabletop tasks) and benchmark recipes for the five original environments. It also registers 13 [OGBench](#ogbench) tasks, 28 [OCBench](#ocbench) tasks, 52 tasks from four [external suites](#external-suites), 130 [LIBERO](#libero) tasks and 50 [RoboCasa](#robocasa) tasks, and serves policies to [RoboDojo](#robodojo). Every task runs through one experiment protocol: `run_experiment` trains a world model on random-action data and compares model-based planning with random actions. The [Environments](../environments/index.md) page lists every task by category; to add one, see [Bring your own environment](custom-environment.md).
 
 Scene geometry, observations, reward and success logic live in this repository. Isaac Lab supplies the Franka asset and simulation primitives; no upstream task configurations or task wrappers are used.
 
@@ -193,6 +193,22 @@ Copy `deploy.py` and `deploy.yml` from XPolicyLab's `policy/DP/` (a generic chun
 | `reset()` | clears the observations and calls `policy.reset()` when it exists |
 
 Train on RoboDojo's demonstrations with [`load_robodojo`](../datasets/trajectories.md#robodojo-episodes), as the [RoboDojo notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/robodojo.ipynb) does; it resizes frames with the same function, so the policy sees the same pixels in training and evaluation. RoboDojo's target robots are dual-arm (two ARX X5 arms by default); pass another dual-arm robot's `arm_dim` and `ee_dim` as `robot`.
+
+## LIBERO
+
+Install `pip install -e . hf-libero==0.1.6` in a separate virtual environment. This package requires MuJoCo below 3.4 and downloads simulator assets on first use.
+
+```python
+import torch
+from torch_world.envs import make
+
+with make("LIBERO/spatial/0", batch_size=2) as env:
+    print(env.instruction)
+    state = env.reset(seed=1)
+    next_state = env.step(torch.zeros(2, 7))
+```
+
+Each lane samples a saved initial state for the task. The state contains MuJoCo positions and velocities. Set `observation="rgb"` for images from the `agentview` camera. The seven actions control translation, rotation and the gripper. Success gives reward 1 and ends the episode. The default time limit is 1,000 steps, adjustable with `max_episode_steps`.
 
 ## RoboCasa
 

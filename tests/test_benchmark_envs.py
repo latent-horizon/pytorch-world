@@ -31,7 +31,7 @@ def test_lazy_catalog_and_distinct_recipes():
     assert len(list_envs()) >= 25
     assert len(list_envs(backend="mujoco")) == 21
     assert len({(s.entry_point, repr(dict(s.kwargs))) for s in list_envs()}) == len(list_envs())
-    code = "import sys; import torch_world.envs; assert not any(m in sys.modules for m in ['mujoco','gymnasium','newton','warp','isaaclab','ogbench','ocbench','robocasa','robosuite','dm_control','metaworld','mani_skill','myosuite'])"
+    code = "import sys; import torch_world.envs; assert not any(m in sys.modules for m in ['mujoco','gymnasium','newton','warp','isaaclab','ogbench','ocbench','robocasa','robosuite','libero','dm_control','metaworld','mani_skill','myosuite'])"
     subprocess.run([sys.executable, "-c", code], check=True)
     with pytest.raises(KeyError, match="Unknown environment"):
         make("missing")
@@ -637,3 +637,10 @@ def test_mujoco_references_reach_success():
                 if world.transition.success[0]:
                     break
             assert world.transition.success[0], spec.id
+
+
+def test_libero_catalog():
+    tasks = list_envs(backend="libero")
+    assert len(tasks) == 130
+    assert {task.kwargs["suite"] for task in tasks} == {"spatial", "object", "goal", "10", "90"}
+    assert get_spec("LIBERO/spatial/0").kwargs == {"suite": "spatial", "task_id": 0}

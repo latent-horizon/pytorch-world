@@ -175,3 +175,22 @@ def test_myosuite():
     with MyoSuite("myoLegWalk-v0", observation="rgb", size=32) as env:
         assert env.camera == "side_view" and not env.terminate_on_success
         assert env.reset(seed=0).shape == (1, 3, 32, 32)
+
+
+@pytest.mark.skipif(importlib.util.find_spec("libero") is None, reason="requires hf-libero")
+def test_libero():
+    from torch_world.envs import LIBERO, make
+
+    with make("LIBERO/spatial/0", batch_size=2, max_episode_steps=1, render_size=32) as env:
+        first = env.reset(seed=1)
+        assert env.action_dim == 7 and "black bowl" in env.instruction
+        assert not torch.equal(first[0], first[1])
+        action = torch.full((2, 7), 0.5)
+        final = env.step(action)
+        assert env.transition.truncated.all() and not env.transition.success.any()
+        assert torch.equal(env.step(action), final)
+        assert torch.equal(first, env.reset(seed=1))
+        assert torch.allclose(env.step(action), final)
+        assert env.render_goal_frame().shape == (2, 3, 32, 32)
+    with LIBERO("goal", 0, observation="rgb", size=32) as env:
+        assert env.reset(seed=0).shape == (1, 3, 32, 32)

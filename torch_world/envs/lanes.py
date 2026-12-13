@@ -66,11 +66,15 @@ class MujocoLanes(BenchmarkEnv):
         """Apply an upstream action; return ``(state, reward, terminated, truncated, success or None)``."""
         raise NotImplementedError
 
-    def _pixels(self, lanes, size):
+    def _pixels(self, lanes, size, *, at_reset=False):
         """Frames ``(len(lanes), 3, size, size)`` as uint8 from each lane's ``camera``."""
         frames = []
         for lane in lanes:
             model, data = self._physics(lane)
+            if at_reset:
+                data = copy.copy(data)
+                self.mujoco.mj_setState(model, data, self._start[lane], self.mujoco.mjtState.mjSTATE_INTEGRATION)
+                self.mujoco.mj_forward(model, data)
             if (lane, size) not in self._renderers:
                 buffer = model.vis.global_
                 buffer.offwidth, buffer.offheight = max(buffer.offwidth, size), max(buffer.offheight, size)
@@ -154,18 +158,7 @@ class MujocoLanes(BenchmarkEnv):
         """
         if self._start is None:
             raise RuntimeError("Call reset() before rendering the reset scene")
-        saved = []
-        try:
-            for lane, start in enumerate(self._start):
-                model, data = self._physics(lane)
-                saved.append(copy.copy(data))
-                self.mujoco.mj_setState(model, data, start, self.mujoco.mjtState.mjSTATE_INTEGRATION)
-                self.mujoco.mj_forward(model, data)
-            return self.render_frame()
-        finally:
-            for lane, data in enumerate(saved):
-                model, current = self._physics(lane)
-                self.mujoco.mj_copyData(current, model, data)
+        return self._pixels(range(self.batch_size), self.render_size, at_reset=True)
 
     @property
     def gt_label(self):

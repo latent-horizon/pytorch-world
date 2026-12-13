@@ -403,6 +403,18 @@ def register_builtins():
                     "manipulation",
                 )
             )
+    for suite, count in (("spatial", 10), ("object", 10), ("goal", 10), ("10", 10), ("90", 90)):
+        for task_id in range(count):
+            _add(
+                f"LIBERO/{suite}/{task_id}",
+                "libero:LIBERO",
+                "libero",
+                f"LIBERO-{suite} task {task_id}",
+                ("libero", suite),
+                "https://libero-project.github.io/",
+                suite=suite,
+                task_id=task_id,
+            )
     suites = (
         ("DMControl", "dmcontrol", "https://github.com/google-deepmind/dm_control", DMCONTROL),
         ("MetaWorld", "metaworld", "https://github.com/Farama-Foundation/Metaworld", METAWORLD),
