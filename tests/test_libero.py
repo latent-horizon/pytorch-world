@@ -14,6 +14,7 @@ def test_libero_post_action_alignment(tmp_path):
         frames = np.arange(4, dtype=np.uint8)[:, None, None, None] * np.ones((4, 2, 2, 3), dtype=np.uint8)
         frames[:, 0] += 10
         demo["obs/agentview_rgb"] = frames
+        demo["obs/eye_in_hand_rgb"] = frames + 20
         demo["obs/joint_states"] = np.arange(4)[:, None].repeat(7, axis=1)
         demo["obs/gripper_states"] = np.ones((4, 2))
         demo["actions"] = np.arange(4)[:, None].repeat(7, axis=1)
@@ -23,6 +24,9 @@ def test_libero_post_action_alignment(tmp_path):
     data = load_libero(path, 2, size=2)
     assert data["observations"].shape == (1, 4, 3, 2, 2)
     assert data["observations"][0, :, 0, :, 0].tolist() == [[0, 10], [1, 11], [2, 12], [3, 13]]
+    views = load_libero(path, 2, size=2, wrist=True)["observations"]
+    torch.testing.assert_close(views[:, :, :3], data["observations"])
+    torch.testing.assert_close(views[:, :, 3:], data["observations"] + 20)
     assert data["states"].shape == (1, 4, 9)
     assert data["states"][0, :, 0].tolist() == [0, 1, 2, 3]
     assert data["actions"][0, :, 0].tolist() == [1, 2, 3]
@@ -88,13 +92,14 @@ def test_robojepa_loss_uses_final_libero_frame():
     assert changed[0] != pytest.approx(original[0])
 
 
-def test_libero_evaluate_default_render_size():
+@pytest.mark.parametrize("channels", [3, 6])
+def test_libero_evaluate_default_render_size(channels):
     pytest.importorskip("libero")
     from experiments.libero.run import evaluate, train
     from torch_world.envs import make
 
     demo = {
-        "observations": torch.zeros(1, 5, 3, 64, 64, dtype=torch.uint8),
+        "observations": torch.zeros(1, 5, channels, 64, 64, dtype=torch.uint8),
         "states": torch.zeros(1, 5, 9),
         "actions": torch.zeros(1, 4, 7),
     }
@@ -394,8 +399,9 @@ def test_libero_online_chunks_stop_and_bootstrap_timeouts(policy_env, success):
     assert not actions[-1, 14:].any()
 
 
-def test_libero_online_updates_use_separate_training_episodes():
+def test_libero_online_updates_use_separate_training_episodes(monkeypatch):
     pytest.importorskip("libero")
+    from experiments.libero import run
     from experiments.libero.run import build_model, evaluate, finetune_online
     from torch_world.envs import make
 
@@ -403,8 +409,27 @@ def test_libero_online_updates_use_separate_training_episodes():
     targets = (torch.zeros(9), torch.ones(9), None)
     before = model.actor[-1].weight.detach().clone()
     seeds = [1000, 1001, 1002]
+    batches = []
+    loss = run.dreamer_loss
+
+    def capture(model, obs, controls, rewards, done, experts):
+        assert experts == 16 and len(controls) == 32
+        assert controls[:experts].eq(1).all()
+        assert not controls[experts:].eq(1).all()
+        batches.append(len(controls))
+        return loss(model, obs, controls, rewards, done, experts)
+
+    monkeypatch.setattr(run, "dreamer_loss", capture)
     with make("LIBERO/goal/0", render_size=64, max_episode_steps=5) as env:
-        finetune_online(env, model, targets, seeds, 1)
+        demo = {
+            "observations": torch.zeros(1, 13, 3, 64, 64, dtype=torch.uint8),
+            "states": torch.zeros(1, 13, 9),
+            "actions": torch.ones(1, 12, 7),
+            "rewards": torch.arange(12)[None].eq(11).float(),
+            "terminated": torch.arange(12)[None].eq(11),
+        }
+        finetune_online(env, model, targets, seeds, 1, [demo])
+        assert len(batches) == 3
         assert not model.training
         assert not torch.equal(model.actor[-1].weight, before)
         scores = evaluate(env, model, targets, seeds)
@@ -436,3 +461,158 @@ def test_libero_pilot_matches_paired_starts():
             steps = int(row[f"{policy}_steps"])
             assert 0 < steps <= int(row["cap"])
             assert row[policy] == "1" or steps == int(row["cap"])
+
+
+def test_libero_wrist_view_and_goal_match(policy_env):
+    from experiments.libero.run import Policy, SceneGoals, train
+
+    starts = torch.zeros(2, 6, 64, 64)
+    poses = torch.stack([torch.zeros(9), torch.ones(9)])
+    goals = SceneGoals(starts, torch.tensor([[1.0], [2.0]]), poses)
+    assert goals(starts[:1], poses[1:]).item() == 2
+    assert goals(starts[:1], poses[:1]).item() == 2
+    demo = {
+        "observations": torch.zeros(1, 6, 6, 64, 64, dtype=torch.uint8),
+        "states": torch.randn(1, 6, 9),
+        "actions": torch.randn(1, 5, 7),
+    }
+    model, targets, _ = train("lewam", [demo], 1)
+    policy_env.render_frame = lambda camera="agentview": torch.full(
+        (1, 3, 128, 128), 255 if camera == "robot0_eye_in_hand" else 0, dtype=torch.uint8
+    )
+    policy = Policy(model, targets, policy_env)
+    x, _ = policy.inputs()
+    assert x.shape == (1, 6, 64, 64)
+    assert not x[:, :3].any() and x[:, 3:].eq(1).all()
+    assert policy(None).shape == (1, 7)
+
+
+def test_libero_robojepa_predicts_action_dependent_joint_rollouts(monkeypatch):
+    from experiments.libero.run import build_model
+
+    model = build_model("robojepa", None, Encoder())
+    frames = torch.randn(2, 4, 1, 4, 4, 384)
+    actions = torch.zeros(2, 3, 28)
+    actions[1, 0] = 1
+    states = torch.randn(2, 4, 9)
+    out = model(frames, actions, states)
+    out["loss"].backward()
+    assert out["joint_loss"].item() > 0
+    assert model.joint_delta[-1].weight.grad.abs().sum() > 0
+    observed = []
+
+    def predict(z, actions, states, embodiment):
+        observed.append(states)
+        return z
+
+    monkeypatch.setattr(model, "predict", predict)
+    start = torch.zeros(2, 1, 9)
+    model.rollout(frames[:, :1], actions, states=start)
+    joint_path = observed[-1]
+    torch.testing.assert_close(joint_path[:, :1], start)
+    assert not torch.equal(joint_path[0, 1], joint_path[1, 1])
+    for i in range(2):
+        delta = model.joint_delta(torch.cat([joint_path[:, i], actions[:, i]], -1))
+        torch.testing.assert_close(joint_path[:, i + 1], joint_path[:, i] + delta)
+
+
+def test_libero_dreamer_imitation_only_targets_demonstrations():
+    from experiments.libero.run import build_model, dreamer_loss
+
+    model = build_model("dreamerv3", None, None)
+    obs = torch.randn(4, 4, 3 * 64 * 64 + 9)
+    actions = torch.zeros(4, 3, 28)
+    rewards = torch.zeros(4, 3)
+    done = torch.zeros_like(rewards, dtype=torch.bool)
+    model.forward = lambda *args: {"loss": torch.tensor(0.0), "reward_loss": torch.tensor(0.0)}
+    model.act = lambda z: torch.zeros(*z.shape[:2], 28)
+    actions[2:] = 1
+    assert dreamer_loss(model, obs, actions, rewards, done, 2).item() == 0
+    actions[:2] = 1
+    assert dreamer_loss(model, obs, actions, rewards, done, 2).item() == pytest.approx(30)
+
+
+def test_libero_training_seed_controls_initialization_and_sampling():
+    from experiments.libero.run import train
+
+    demo = {"actions": torch.randn(1, 12, 7), "states": torch.randn(1, 13, 9), "observations": torch.zeros(1, 13)}
+    losses = [train("bc", [demo], 2, seed=s)[2] for s in (0, 1, 0)]
+    assert losses[0] == losses[2] and losses[0] != losses[1]
+
+
+def test_libero_demo_replay_stays_aligned_with_short_online_windows():
+    from experiments.libero.run import demo_replay
+
+    demos = [
+        {
+            "observations": torch.zeros(1, 13, 3, 64, 64, dtype=torch.uint8),
+            "states": torch.full((1, 13, 9), value),
+            "actions": torch.full((1, 12, 7), value),
+            "rewards": torch.arange(12)[None].eq(11).float(),
+            "terminated": torch.arange(12)[None].eq(11),
+        }
+        for value in (-1.0, 1.0)
+    ]
+    sample = demo_replay(demos, torch.zeros(9), torch.ones(9))
+    for length in (1, 2, 3):
+        obs, controls, rewards, done = sample(length, 16)
+        torch.testing.assert_close(obs[:, :-1, -1], controls[:, :, 0])
+        assert done[:8, -1].all() and not done[:, :-1].any()
+        torch.testing.assert_close(rewards, done.float())
+
+
+def test_libero_cem_scores_executable_actions():
+    from experiments.libero.run import refine_arm
+
+    class Model:
+        def rollout(self, z, actions, states):
+            assert (actions[..., 6::7] == 0).all()
+            assert actions.abs().max() <= 0.08
+            return actions
+
+        def cost(self, rollout, goal):
+            return rollout.square().sum((1, 2))
+
+    refine_arm(Model(), torch.zeros(1, 1, 2), torch.zeros(1, 2), torch.zeros(1, 4, 28), torch.zeros(1, 1, 9))
+
+
+def test_libero_wrist_camera_keeps_default_view():
+    pytest.importorskip("libero")
+    from torch_world.envs import make
+
+    with make("LIBERO/goal/0", render_size=64) as env:
+        view = env.render_frame()
+        wrist = env.render_frame(camera="robot0_eye_in_hand")
+        assert wrist.shape == view.shape and not torch.equal(wrist, view)
+        assert torch.equal(env.render_frame(), view)
+
+
+def test_libero_multiseed_records_match_pilot():
+    import csv
+    from pathlib import Path
+
+    folder = Path(__file__).resolve().parents[1] / "experiments" / "libero"
+    with (folder / "results.csv").open() as file:
+        original = {row["task"]: row["demos"].split() for row in csv.DictReader(file)}
+    with (folder / "pilot.csv").open() as file:
+        starts = {(row["task"], row["seed"]): row for row in csv.DictReader(file)}
+    with (folder / "multiseed.csv").open() as file:
+        rows = list(csv.DictReader(file))
+    assert len(rows) == len(starts) == 30
+    selections = {}
+    policies = ["nearest"]
+    for name in ("lewam", "robojepa", "dreamerv3", "dreamerv3_online"):
+        policies.extend(f"{name}_{seed}" for seed in range(3))
+    for row in rows:
+        task = row["task"]
+        reference = starts.pop((task, row["seed"]))
+        assert all(row[key] == reference[key] for key in ("index", "start", "settled", "cap"))
+        demos = row["demos"].split()
+        assert demos == selections.setdefault(task, demos)
+        assert len(demos) == len(set(demos)) == 32 and "8" not in demos
+        assert demos[:16] == original[task]
+        for name in policies:
+            assert row[name] in {"0", "1"}
+            steps = int(row[f"{name}_steps"])
+            assert 0 < steps <= int(row["cap"])
+            assert row[name] == "1" or steps == int(row["cap"])

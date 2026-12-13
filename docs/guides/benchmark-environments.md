@@ -225,6 +225,8 @@ actions = demo["actions"]
 
 For T recorded images, `observations` contains upright uint8 agent views of shape `(1, T, 3, size, size)`. The `states` tensor contains seven arm joint angles and two gripper positions per image, distinct from the simulator's full state. `actions` has shape `(1, T - 1, 7)`. `rewards` and `terminated` have shape `(1, T - 1)`. Sample windows within each demonstration to preserve terminal boundaries.
 
+Pass `wrist=True` to `load_libero` for synchronized agent and wrist images. The first three channels are agent RGB and the last three are wrist RGB. In the simulator, `env.render_frame(camera="robot0_eye_in_hand")` reads the wrist view without changing the default camera or stepping the environment.
+
 ## RoboCasa
 
 [RoboCasa](https://robocasa.ai) kitchen tasks run behind the same protocol through `RoboCasa`, which steps one upstream robosuite environment per batch lane. Its 50 target tasks are registered as `RoboCasa/<task>`; `RoboCasa(task)` builds any of its 365 tasks.

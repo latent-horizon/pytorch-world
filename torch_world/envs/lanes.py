@@ -67,7 +67,7 @@ class MujocoLanes(BenchmarkEnv):
         """Apply an upstream action; return ``(state, reward, terminated, truncated, success or None)``."""
         raise NotImplementedError
 
-    def _pixels(self, lanes, size, *, at_reset=False):
+    def _pixels(self, lanes, size, *, at_reset=False, camera=None):
         """Frames ``(len(lanes), 3, size, size)`` as uint8 from each lane's ``camera``."""
         frames = []
         for lane in lanes:
@@ -81,7 +81,7 @@ class MujocoLanes(BenchmarkEnv):
                 buffer.offwidth, buffer.offheight = max(buffer.offwidth, size), max(buffer.offheight, size)
                 self._renderers[lane, size] = self.mujoco.Renderer(model, size, size)
             renderer = self._renderers[lane, size]
-            renderer.update_scene(data, self.camera, scene_option=self._scene_option)
+            renderer.update_scene(data, self.camera if camera is None else camera, scene_option=self._scene_option)
             image = renderer.render()
             frames.append(image[::-1] if self.flip else image)
         return torch.from_numpy(np.stack(frames)).permute(0, 3, 1, 2).contiguous()
@@ -146,11 +146,11 @@ class MujocoLanes(BenchmarkEnv):
             raise ValueError(f"Arbitrary-state rendering is not supported by {self.suite}")
         return self._obs.clone()
 
-    def render_frame(self, state=None):
+    def render_frame(self, state=None, *, camera=None):
         """Frames ``(B, 3, render_size, render_size)`` as uint8 from ``camera``, of the simulator's current state."""
         if state is not None:
             raise ValueError(f"Arbitrary-state rendering is not supported by {self.suite}")
-        return self._pixels(range(self.batch_size), self.render_size)
+        return self._pixels(range(self.batch_size), self.render_size, camera=camera)
 
     def render_goal_frame(self):
         """The scene at reset: these suites define goals in the simulator, not as an observation.
