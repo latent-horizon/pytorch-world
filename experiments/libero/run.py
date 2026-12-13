@@ -2,6 +2,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from torch_world.datasets.images import resize_images
 from torch_world.evaluation import benchmark
 from torch_world.losses import SIGReg
 from torch_world.models import DreamerV3, LeWAM, RoboJEPA
@@ -152,7 +153,7 @@ def train(name, episodes, updates, backbone=None):
                 imitation = F.mse_loss(model.act(posterior), controls)
                 loss = output["loss"] + 20 * output["reward_loss"] + 10 * imitation
             else:
-                loss = model(features[frames[:, :-1]], controls)["loss"]
+                loss = model(features[frames], F.pad(controls, (0, 0, 0, 1)))["loss"]
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         norms = model.clip_grad_norm() if dreaming else [nn.utils.clip_grad_norm_(model.parameters(), 1.0)]
@@ -194,7 +195,10 @@ class Policy(RecedingHorizon):
             self.targets.reset()
 
     def _plan_chunk(self, observation):
-        x = self.env.render_frame().float() / 255
+        pixels = self.env.render_frame()
+        if pixels.shape[-2:] != (64, 64):
+            pixels = resize_images(pixels.movedim(1, -1), 64)
+        x = pixels.float() / 255
         if isinstance(self.model, DreamerV3):
             if self.state is None:
                 self.state = self.model.initial(1)

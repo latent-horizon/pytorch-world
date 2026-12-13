@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 import torch
+from torch import nn
 
 
 def test_libero_post_action_alignment(tmp_path):
@@ -71,17 +72,43 @@ def test_libero_dreamer_transition_targets():
     assert terminated.tolist() == [[False, False, True], [False, False, True]]
 
 
+class Encoder(nn.Module):
+    def forward_features(self, x):
+        return {"x_norm_patchtokens": x.mean((2, 3)).repeat(1, 128)[:, None].expand(-1, 16, -1)}
+
+
+def test_robojepa_loss_uses_final_libero_frame():
+    from experiments.libero.run import train
+
+    pixels = torch.zeros(1, 13, 3, 64, 64, dtype=torch.uint8)
+    demo = {"observations": pixels, "actions": torch.zeros(1, 12, 7)}
+    _, _, original = train("robojepa", [demo], 1, Encoder())
+    pixels[0, -1, 0] = 255
+    _, _, changed = train("robojepa", [demo], 1, Encoder())
+    assert changed[0] != pytest.approx(original[0])
+
+
+def test_libero_evaluate_default_render_size():
+    pytest.importorskip("libero")
+    from experiments.libero.run import evaluate, train
+    from torch_world.envs import make
+
+    demo = {
+        "observations": torch.zeros(1, 5, 3, 64, 64, dtype=torch.uint8),
+        "states": torch.zeros(1, 5, 9),
+        "actions": torch.zeros(1, 4, 7),
+    }
+    model, targets, _ = train("lewam", [demo], 1)
+    with make("LIBERO/goal/0", max_episode_steps=1) as env:
+        scores = evaluate(env, model, targets, [1000])
+        assert scores["lengths"].tolist() == [1]
+
+
 @pytest.mark.parametrize("name", ["lewam", "robojepa", "dreamerv3"])
 def test_libero_model_update_and_policy_reset(name):
     from types import SimpleNamespace
 
-    from torch import nn
-
     from experiments.libero.run import Policy, train
-
-    class Encoder(nn.Module):
-        def forward_features(self, x):
-            return {"x_norm_patchtokens": x.mean((2, 3)).repeat(1, 128)[:, None].expand(-1, 16, -1)}
 
     robot = SimpleNamespace(_ref_joint_pos_indexes=list(range(7)), _ref_gripper_joint_pos_indexes=[7, 8])
     lane = SimpleNamespace(robots=[robot], sim=SimpleNamespace(data=SimpleNamespace(qpos=np.zeros(9))))
@@ -108,3 +135,31 @@ def test_libero_model_update_and_policy_reset(name):
         policy.reset()
         torch.manual_seed(3)
         assert torch.equal(first, policy(None))
+
+
+def test_libero_paired_episode_results():
+    import csv
+    from pathlib import Path
+
+    folder = Path(__file__).resolve().parents[1] / "experiments" / "libero"
+    with (folder / "results.csv").open() as file:
+        tasks = {row["task"]: row for row in csv.DictReader(file)}
+    with (folder / "episodes.csv").open() as file:
+        episodes = list(csv.DictReader(file))
+
+    assert len(tasks) == 130 and len(episodes) == 390
+    models = ("lewam", "robojepa", "dreamerv3")
+    policies = (*models, "baseline_lewam", "baseline_robojepa", "baseline_dreamerv3", "three_frame_robojepa")
+    for task, summary in tasks.items():
+        starts = [row for row in episodes if row["task"] == task]
+        assert len(starts) == len({row["start"] for row in starts}) == 3
+        assert {row["seed"] for row in starts} == set(summary["seeds"].split())
+        for name in models:
+            assert sum(int(row[name]) for row in starts) == int(summary[name])
+        for row in starts:
+            assert row["cap"] == summary["cap"]
+            for policy in policies:
+                assert row[policy] in {"0", "1"}
+                steps = int(row[f"{policy}_steps"])
+                assert 0 < steps <= int(row["cap"])
+                assert row[policy] == "1" or steps == int(row["cap"])
