@@ -142,7 +142,7 @@ def policy(weights, offset, seed, mode, reference):
                 actions = local.sample_actions(history, goal, remaining=self._h_norm(replan), **kwargs)
             else:
                 actions = planner(local, history, goal, steps_to_goal=self._steps_left[replan], **kwargs)
-            return local.normalize_actions(actions[:, : self.frameskip])
+            return local.normalize_actions(actions[:, : self.num_exec_actions])
 
     planner = LeWAMHorizonPlanner(
         horizon=cfg["H_max"], noise_horizon=horizon, refinement_steps=5 if mode == "gradient" else 0

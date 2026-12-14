@@ -53,6 +53,42 @@ The goal offset and action budget are 25/50 for Push-T, Cube, Scene, Puzzle and 
 
 Reacher requires both joints to match a future pose within 0.05 radians. The target marker stays visible. This differs from the Reacher Easy reward used for DreamerV3. Cube, Scene and Puzzle also require the end effector to be within 4 cm of its goal. Drawer, Transport and Tool Hang measure short-horizon goal reaching. These percentages do not measure completion of entire demonstrations.
 
+### Reacher diagnostics
+
+These [paired runs](reacher/) use the same 150 starts, checkpoint and noise seeds as the suite. All 450 strict outcomes and first-hit times at the original five-action interval matched the earlier run. The first three score columns count pose hits out of 150 at each per-joint tolerance in radians. The last column counts runs with positive fingertip reward in a separate Reacher Easy evaluation.
+
+| Controller | Actions before replanning | 0.05 | 0.10 | 0.20 | Easy hits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reactive | 5 | 65 | 87 | 110 | 26 |
+| Reactive | 1 | 53 | 79 | 115 | 20 |
+| Best of 32 | 5 | 54 | 85 | 117 | 31 |
+| Best of 32 | 1 | 66 | 89 | 122 | 22 |
+| Gradient | 5 | 57 | 86 | 115 | 31 |
+| Gradient | 1 | 59 | 88 | 116 | 23 |
+
+The tolerance has a larger effect than the replanning interval. At 0.05 radians, replanning every action gained 26 starts and lost 14 for best-of-32, gained 21 and lost 19 for gradient planning, and gained 15 and lost 27 for reactive control. More frequent replanning also consumes more samples from each seed’s noise stream.
+
+We also simulated all 32 initial proposals for every start. The model’s ability to rank plans by their final joint error declined with rollout length. For each start we computed the Spearman correlation across proposals between predicted latent cost and simulated joint error relative to the same goal. The table averages those correlations and counts hits at exactly the specified action.
+
+| Action | Mean rank correlation | Lowest predicted cost hits | Any proposal hits |
+| --- | ---: | ---: | ---: |
+| 5 | 0.833 | 15/150 | 29/150 |
+| 25 | 0.286 | 14/150 | 113/150 |
+
+At action 25 the median joint error of the chosen proposal was 0.175 radians. Selecting by actual simulated error would give 0.036 radians. This gap shows how often scoring misses a good proposal. It does not isolate errors in the dynamics from errors in the visual distance metric. The controller replans during execution, so open-loop hits and episode successes measure different things.
+
+Run the diagnostics with the same LeWAM checkout, checkpoint and decompressed archive used for the suite.
+
+```bash
+python -m experiments.manipulation.lewam_reacher --reference lewam --checkpoint lewam-reacher --data reacher.h5 --output reacher
+```
+
+Each `outcomes-<seed>.csv` pairs controllers that execute five actions or one action before replanning. Both retain five-action history spacing and a 50-action budget. The three hit columns give the first action when both joint errors fall below the indicated tolerance in radians, with zero for a miss. Replay checks both physics steps per action and verifies strict hits against the simulator. Only the shoulder angle wraps.
+
+The separate Easy run retains the recorded start, marker position and goal image. It uses the native Easy target size and reports the total fingertip reward over 100 physics steps. A positive reward indicates at least one hit. The goal image can show a pose away from the marker, so this measures how often the same policy satisfies a different objective.
+
+Each `candidates-<seed>.csv` compares 32 open-loop proposals from the initial observation. Compare predicted latent mean squared error with simulated maximum absolute joint error at actions 5 and 25. Rank the candidates within each start to measure how well the model chooses between alternatives. Closed-loop controllers can change the plan before action 25.
+
 ## LeWAM Push-T checkpoint reproduction
 
 This evaluates the [released checkpoint](https://huggingface.co/LeWAM/lewam-pusht/tree/d8e7039c6e3d8eaec320ba0d0122a5e9c9ce23c2) in Pymunk. Each controller sees the same 50 windows per seed from the full [training archive](https://huggingface.co/datasets/LeWAM/lewam-pusht/tree/63346c94f4dbe62b4744261c6c99d63cbff3f6e6). The seeds control window selection and action noise. They share one set of trained weights. [Table 8](https://arxiv.org/html/2610.12818v1) reports direct and gradient control. The [release guide](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/docs/REPRODUCE.md#results-of-the-released-checkpoints) also reports best-of-32.
