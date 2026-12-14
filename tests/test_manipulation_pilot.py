@@ -535,3 +535,99 @@ def test_online_reacher_evaluation_matches_offline_starts():
         steps = int(row["dreamerv3_online_steps"])
         assert success in (0, 1) and float(row["dreamerv3_online_reward"]) == success
         assert 1 <= steps <= TASKS[REACH] and (success or steps == TASKS[REACH])
+
+
+def test_lewam_suite_keeps_paired_endpoints_and_episode_boundaries():
+    from experiments.manipulation.lewam_suite import Endpoints, draw
+
+    steps = np.tile(np.arange(130), 4)
+    episodes = np.repeat([2, 3, 6, 8], 130)
+    state = np.arange(len(steps))
+    data = {
+        "step_idx": steps,
+        "ep_idx": episodes,
+        "state": state,
+        "pixels": np.zeros((len(steps), 4, 4, 3), dtype=np.uint8),
+    }
+    batch = draw(data, 100, 42, {"state", "pixels"})
+    valid = state[steps < 30]
+    rows = np.sort(valid[np.random.default_rng(42).choice(len(valid) - 1, 50, replace=False)])
+    np.testing.assert_array_equal(batch["index"], rows)
+    np.testing.assert_array_equal(batch["episode"], episodes[rows])
+    np.testing.assert_array_equal(batch["step"], steps[rows])
+    endpoints = Endpoints(batch, 100)
+    with pytest.raises(ValueError, match="goal offset"):
+        endpoints.load_chunk(episodes[rows], steps[rows], steps[rows] + 100)
+    pairs = endpoints.load_chunk(episodes[rows], steps[rows], steps[rows] + 101)
+    for pair, row in zip(pairs, rows, strict=True):
+        assert pair["pixels"].shape == (2, 3, 4, 4)
+        assert pair["state"].tolist() == [row, row + 100]
+
+
+def test_lewam_drawer_resume_restores_released_metric(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from experiments.manipulation import lewam_suite as suite
+
+    plugin = SimpleNamespace(_EEF1=slice(9, 12))
+    monkeypatch.setitem(sys.modules, "lewam.envs.dexmimicgen_env", plugin)
+    options = {"goal_offset_steps": 50, "eval_budget": 100, "callables": []}
+    monkeypatch.setattr(suite, "settings", lambda *args: ({}, options))
+    monkeypatch.setattr(suite, "policy", lambda *args: SimpleNamespace(_step=[1]))
+
+    def evaluate(**kwargs):
+        assert plugin._EEF1 == slice(19, 22)
+        return {"episode_successes": np.ones(1)}
+
+    world = SimpleNamespace(set_policy=lambda agent: None, evaluate=evaluate, close=lambda: None)
+    monkeypatch.setitem(sys.modules, "stable_worldmodel", SimpleNamespace(World=lambda **kwargs: world))
+    batch = dict.fromkeys(("index", "step", "episode"), np.zeros(1, dtype=int))
+    batch["proprio"] = np.zeros((1, 2, 38))
+    done = {("reactive", "torch_world")}
+    results = suite.run("drawer", None, None, None, batch, 42, corrected=True, completed=done)
+    assert next(results) == ("best_of_32", "torch_world", [1], [1])
+    results.close()
+    assert plugin._EEF1 == slice(9, 12)
+
+
+def test_lewam_suite_keeps_both_outcomes_and_full_timeouts():
+    import csv
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "experiments/manipulation"
+    budgets = {
+        "cube": 50,
+        "scene": 50,
+        "puzzle": 50,
+        "reacher": 50,
+        "pointmaze": 100,
+        "tworoom": 150,
+        "drawer": 100,
+        "transport": 100,
+        "toolhang": 100,
+    }
+    with (root / "lewam_suite.csv").open() as file:
+        paired = list(csv.DictReader(file))
+    with (root / "drawer_corrected.csv").open() as file:
+        corrected = list(csv.DictReader(file))
+    assert len(paired) == 1350 and len(corrected) == 150
+    for task in budgets:
+        for seed in (42, 0, 1):
+            rows = [r for r in paired if r["task"] == task and int(r["seed"]) == seed]
+            indices = [int(r["index"]) for r in rows]
+            assert len(indices) == 50 and indices == sorted(set(indices))
+    keys = ("task", "seed", "episode", "step", "index", "start", "goal")
+    drawer = [r for r in paired if r["task"] == "drawer"]
+    for a, b in zip(drawer, corrected, strict=True):
+        assert all(a[key] == b[key] for key in keys)
+    for rows, prefixes in [(paired, ("", "reference_")), (corrected, ("",))]:
+        for row in rows:
+            budget = budgets[row["task"]]
+            assert len(row["start"]) == len(row["goal"]) == 16
+            for prefix in prefixes:
+                for mode in ("reactive", "best_of_32", "gradient"):
+                    success = int(row[f"{prefix}{mode}_success"])
+                    steps = int(row[f"{prefix}{mode}_steps"])
+                    assert success in (0, 1) and 1 <= steps <= budget
+                    assert success or steps == budget

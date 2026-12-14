@@ -34,7 +34,7 @@ class LeWAMHorizonPlanner:
         if (
             min(num_samples, horizon) < 1
             or refinement_steps < 0
-            or (noise_horizon is not None and (not isinstance(noise_horizon, int) or not 1 <= noise_horizon <= horizon))
+            or (noise_horizon is not None and (not isinstance(noise_horizon, int) or noise_horizon < 1))
             or lr <= 0
             or min(proximity, grad_clip, action_clip) < 0
         ):
@@ -60,7 +60,7 @@ class LeWAMHorizonPlanner:
         left = torch.as_tensor(steps_to_goal, device=z.device, dtype=z.dtype)
         if left.shape != (b,) or not torch.isfinite(left).all() or (left <= 0).any():
             raise ValueError("steps_to_goal must be finite positive (B,) dynamics-step counts")
-        index = left.round().clamp(1, self.horizon).long() - 1
+        index = left.round().clamp(1, max(self.horizon, self.noise_horizon or 0)).long() - 1
         length = int(index.max()) + 1
         if self.noise_horizon is not None and length > self.noise_horizon:
             raise ValueError("The noise horizon must cover every imagined step")
@@ -102,25 +102,26 @@ class LeWAMHorizonPlanner:
             anchor = torch.stack(proposals, 1)
             best, best_cost = anchor.clone(), rollout(anchor)
             warm_cost = best_cost.view(b, n).min(1).values
-        with torch.enable_grad():
-            plan = anchor.clone().requires_grad_(True)
-            optimizer = torch.optim.Adam([plan], lr=self.lr)
-            for step in range(self.refinement_steps + 1):
-                cost = rollout(plan)
-                with torch.no_grad():
-                    better = cost < best_cost
-                    best[better], best_cost[better] = plan[better], cost[better]
-                if step == self.refinement_steps:
-                    break
-                loss = cost.sum() + self.proximity * (plan - anchor).square().sum()
-                optimizer.zero_grad(set_to_none=True)
-                plan.grad = torch.autograd.grad(loss, plan)[0]
-                if self.grad_clip:
-                    torch.nn.utils.clip_grad_norm_([plan], self.grad_clip)
-                optimizer.step()
-                if self.action_clip:
+        if self.refinement_steps:
+            with torch.enable_grad():
+                plan = anchor.clone().requires_grad_(True)
+                optimizer = torch.optim.Adam([plan], lr=self.lr)
+                for step in range(self.refinement_steps + 1):
+                    cost = rollout(plan)
                     with torch.no_grad():
-                        plan.clamp_(-self.action_clip, self.action_clip)
+                        better = cost < best_cost
+                        best[better], best_cost[better] = plan[better], cost[better]
+                    if step == self.refinement_steps:
+                        break
+                    loss = cost.sum() + self.proximity * (plan - anchor).square().sum()
+                    optimizer.zero_grad(set_to_none=True)
+                    plan.grad = torch.autograd.grad(loss, plan)[0]
+                    if self.grad_clip:
+                        torch.nn.utils.clip_grad_norm_([plan], self.grad_clip)
+                    optimizer.step()
+                    if self.action_clip:
+                        with torch.no_grad():
+                            plan.clamp_(-self.action_clip, self.action_clip)
         choices = best_cost.view(b, n).argmin(1)
         selected = best.view(b, n, length * model.frameskip, model.action_dim)[
             torch.arange(b, device=z.device), choices

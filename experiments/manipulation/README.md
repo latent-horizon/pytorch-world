@@ -22,6 +22,37 @@ The accepted training seeds match the previous control pilot. All policies now s
 - **RoboJEPA** uses two-step rollouts from randomly chosen valid prefixes. The second prediction contributes the autoregressive loss, with feedback detached. The frozen DINOv2 encoder, small predictor and CEM budget are unchanged.
 - **DreamerV3** keeps the offline actor and critic settings below. Only Push-T changes its training targets.
 
+## LeWAM goal-reaching suite
+
+These runs evaluate the [released single-view checkpoints](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/docs/REPRODUCE.md#checkpoints) on sampled goals from each task’s training archive. Each controller uses the same 50 windows for each seed (42, 0 and 1). TwoRoom has 148 unique windows because two recur across draws. We retained the original draws. The seeds select windows and policy noise, and all three runs use the same weights for each task.
+
+Success rates in `torch_world` over 150 starts per cell use the released scoring rules. The last column gives the [authors’ checkpoint results](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/docs/REPRODUCE.md#results-of-the-released-checkpoints) in the same controller order where available.
+
+| Task | Reactive | Best of 32 | Gradient | Release guide (%) |
+| --- | ---: | ---: | ---: | ---: |
+| Push-T | 84.7% | 95.3% | 96.7% | 85.3 / 95.3 / 98.7 |
+| Cube | 99.3% | 100.0% | 100.0% | 99.3 / 100.0 / 100.0 |
+| Scene | 90.7% | 96.0% | 96.7% | 90.7 / 96.0 / 97.3 |
+| Puzzle 3×3 | 77.3% | 76.7% | 79.3% | 76.7 / 76.7 / 78.7 |
+| Reacher | 43.3% | 36.0% | 38.0% | — |
+| PointMaze Large | 100.0% | 100.0% | 100.0% | — |
+| TwoRoom | 99.3% | 100.0% | 100.0% | — |
+| Drawer Cleanup | 68.0% | 62.0% | 60.0% | 64.0 / 64.0 / 60.0 |
+| Transport | 72.7% | 75.3% | 68.7% | — |
+| Tool Hang | 90.0% | 92.7% | 93.3% | — |
+
+The [released Drawer check](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/lewam/envs/dexmimicgen_env.py#L30-L38) uses the first hand’s finger joints at `9:12` in place of the second hand’s position. A [separate evaluation](drawer_corrected.csv) on the same starts uses `19:22` for the second hand in both the current and goal observations. This gives **64.7%, 67.3% and 60.0%**. The corrected rule can change when an episode stops and which episodes are still active at the next planning step.
+
+The [nine new tasks](lewam_suite.csv) use Modal L4 GPUs. Each row records the absolute dataset index, episode and step, RGB hashes, success and first-hit or timeout length for both implementations. The [Push-T records](pusht.csv) come from the earlier T4 evaluation. The two implementations share the authors’ simulator, transforms, history buffer and action execution. The local path uses the `torch_world` encoder, action flow, dynamics and planner. The reference path uses the released model and controllers. This comparison tests model and planner agreement under a shared scoring rule.
+
+The implementations agreed on **4,044 of 4,050** new outcomes. Relative to the reference run, `torch_world` reached one fewer Scene goal with gradient planning, one more Puzzle goal with reactive control and one more goal each on Transport and Tool Hang with best-of-32. On Drawer the gradient planners each solved one case the other missed. Including Push-T gives **4,494 of 4,500** matching outcomes.
+
+Action counts differed on 221 of the 4,050 new comparisons. TwoRoom gradient planning accounted for 143 of those differences. Both implementations reached all 150 goals, averaging 76.28 actions locally and 76.05 in the reference run. The median absolute difference was 12 actions. The cause of the divergence remains unresolved.
+
+The goal offset and action budget are 25/50 for Push-T, Cube, Scene, Puzzle and Reacher, 100/150 for TwoRoom and 50/100 for the other tasks. Controllers replan every five actions. Both planners sample 32 candidates. Gradient planning refines all candidates for five Adam steps. The controller time input saturates at ten dynamics steps, even on TwoRoom’s 20-step rollout.
+
+Reacher requires both joints to match a future pose within 0.05 radians. The target marker stays visible. This differs from the Reacher Easy reward used for DreamerV3. Cube, Scene and Puzzle also require the end effector to be within 4 cm of its goal. Drawer, Transport and Tool Hang measure short-horizon goal reaching. These percentages do not measure completion of entire demonstrations.
+
 ## LeWAM Push-T checkpoint reproduction
 
 This evaluates the [released checkpoint](https://huggingface.co/LeWAM/lewam-pusht/tree/d8e7039c6e3d8eaec320ba0d0122a5e9c9ce23c2) in Pymunk. Each controller sees the same 50 windows per seed from the full [training archive](https://huggingface.co/datasets/LeWAM/lewam-pusht/tree/63346c94f4dbe62b4744261c6c99d63cbff3f6e6). The seeds control window selection and action noise. They share one set of trained weights. [Table 8](https://arxiv.org/html/2610.12818v1) reports direct and gradient control. The [release guide](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/docs/REPRODUCE.md#results-of-the-released-checkpoints) also reports best-of-32.
@@ -148,6 +179,16 @@ For the three-seed evaluation, install hdf5plugin to read the decompressed HDF5 
 ```bash
 SDL_VIDEODRIVER=dummy python -m experiments.manipulation.pusht --data pusht.h5 --checkpoint lewam-pusht --reference lewam --device cuda --output pusht.csv
 ```
+
+For the other nine tasks, use a trusted [LeWAM checkout](https://github.com/MinghaoFu/lewam/tree/85f014f2c7b503dedd2cb2cd195ce573b1c7737a) and its evaluation dependencies. The [source manifest](lewam_sources.csv) lists Hugging Face repository IDs, revisions, filenames and SHA-256 digests. Use the model repository for `lewam_config.json` and `lewam_best.pt`, and the dataset repository of the same name for the archive. Decompress any outer Zstandard layer before running. No full RGB expansion is needed.
+
+```bash
+python -m experiments.manipulation.lewam_suite cube --data cube.h5 --checkpoint lewam-cube --reference lewam --output cube.csv
+python -m experiments.manipulation.lewam_suite drawer --data drawer.h5 --checkpoint lewam-drawer --reference lewam --output drawer.csv
+python -m experiments.manipulation.lewam_suite drawer --corrected --data drawer.h5 --checkpoint lewam-drawer --reference lewam --output drawer_corrected.csv
+```
+
+Use the task column in the manifest for the other runs. The evaluation used PyTorch 2.8.0, stable-worldmodel 0.1.1, MuJoCo 3.8.1, dm_control 1.0.41, OGBench 1.2.1, robosuite 1.5.1, [robomimic](https://github.com/ARISE-Initiative/robomimic/tree/9ce0651) and [DexMimicGen](https://github.com/NVlabs/dexmimicgen/tree/940e8a1b3ad70eb1925ada6b364b197de6bb2af9). The Modal runs extracted the selected endpoint pairs and episode XML on CPU before GPU evaluation. They used the existing reference loader for the released ResNet definitions. The command above reads the endpoints from HDF5 and imports the model from the checkout. Long gradient rollouts can recompute intermediate activations to fit GPU memory.
 
 A small end-to-end check uses `--demos 5 --starts 5 --updates 1`. ManiSkill uses CPU physics and requires a working Vulkan renderer. Use `--device cuda` for training on a GPU. The control runs used Modal T4 GPUs, OSMesa for Reacher, EGL for Push-T and OGBench, and Vulkan for ManiSkill. The original Reacher run trained on CPU.
 

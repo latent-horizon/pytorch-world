@@ -46,6 +46,8 @@ The default encoder projector remains the legacy MLP, preserving existing checkp
 
 The [Push-T evaluation](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/manipulation#lewam-push-t-checkpoint-reproduction) sets `noise_horizon=5` on `LeWAMHorizonPlanner` to match the released planner’s random draws as the time to the goal shrinks. The default draws only for the remaining steps. Calling the planner with `clamp=False` returns physical actions without clipping them to the model’s action bounds. The default keeps those bounds.
 
+The [full evaluation](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/manipulation#lewam-goal-reaching-suite) also covers TwoRoom. Its 100-action goal is 20 dynamics steps away. With `noise_horizon=20` and `horizon=10`, the planner can roll out all 20 steps while the time input to the policy saturates at 10. Setting `refinement_steps=0` selects the best sampled plan without building a gradient graph.
+
 For inference diagnostics, `LeWAMPlanner(flow_steps=32)` changes only the Euler
 integration budget. `LeWAMPlanner(noise_scale=0)` starts the flow at zero instead
 of a Gaussian draw, giving a deterministic centre-initialized proposal. This is

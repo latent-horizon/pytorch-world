@@ -97,7 +97,8 @@ def test_horizon_planner_is_bounded_nonmutating_and_preserves_best_cost():
         planner(m, z, g, steps_to_goal=torch.ones(2))
 
 
-def test_gradient_planner_numerical_parity_with_upstream():
+@pytest.mark.parametrize("rollout_steps", [3, 6])
+def test_gradient_planner_numerical_parity_with_upstream(rollout_steps):
     location = os.getenv("LEWAM_REFERENCE")
     if not location:
         pytest.skip("Set LEWAM_REFERENCE for audited upstream parity")
@@ -136,7 +137,7 @@ def test_gradient_planner_numerical_parity_with_upstream():
     ref.model = Adapter()
     ref.num_proposals = 3
     ref.frameskip = 2
-    ref.rollout_steps = 3
+    ref.rollout_steps = rollout_steps
     ref.H_max = 4
     ref.plan_goal_time = True
     ref.exec_actions_per_plan = 2
@@ -151,7 +152,7 @@ def test_gradient_planner_numerical_parity_with_upstream():
     ref._flow_generator = lambda device: generator
     z, g = torch.randn(2, 2, 8), torch.randn(2, 8)
     pad = torch.tensor([[True, False], [False, False]])
-    left = torch.tensor([1.0, 3.0])
+    left = torch.tensor([1.0, float(rollout_steps)])
     expected = ref._gradient_plan(z, pad, g, left)
     # Upstream accumulates model gradients; our API intentionally does not.
     m.zero_grad(set_to_none=True)
@@ -192,3 +193,16 @@ def test_paper_planner_can_return_unclipped_actions():
         assert actions.eq(1).all() if clamp else actions.gt(1).all()
     with pytest.raises(ValueError, match="noise horizon"):
         planner(m, history, goal, steps_to_goal=torch.tensor([3]))
+
+
+def test_best_of_k_does_not_build_a_gradient_graph(monkeypatch):
+    m = model()
+    planner = LeWAMHorizonPlanner(num_samples=3, horizon=4, refinement_steps=0)
+    predict = m.predict_future
+
+    def checked(*args, **kwargs):
+        assert not torch.is_grad_enabled()
+        return predict(*args, **kwargs)
+
+    monkeypatch.setattr(m, "predict_future", checked)
+    planner(m, torch.zeros(1, 2, 8), torch.ones(1, 8), steps_to_goal=torch.tensor([4]))
