@@ -30,13 +30,15 @@ PLUGINS = {
 }
 
 
-def draw(data, offset, seed, columns):
+def draw(data, offset, seed, columns, *, excluded=()):
     steps = data["step_idx"][:].reshape(-1).astype(np.int64)
     episodes = data["episode_idx" if "episode_idx" in data else "ep_idx"][:].reshape(-1)
     ids, groups = np.unique(episodes, return_inverse=True)
     last = np.zeros(len(ids), dtype=np.int64)
     np.maximum.at(last, groups, steps)
     valid = np.flatnonzero(steps + offset <= last[groups])
+    if len(excluded):
+        valid = valid[~np.isin(episodes[valid], list(excluded))]
     rows = np.sort(valid[np.random.default_rng(seed).choice(len(valid) - 1, CASES, replace=False)])
     if np.any(episodes[rows] != episodes[rows + offset]) or np.any(steps[rows] + offset != steps[rows + offset]):
         raise ValueError("Goal must be in the same episode at the requested offset")
@@ -95,7 +97,7 @@ def models(checkpoint, device, *, checkpoint_dynamics=False):
     return cfg, upstream, local
 
 
-def policy(weights, offset, seed, mode, reference):
+def policy(weights, offset, seed, mode, reference, *, planner=None):
     from lewam.eval.planners import LeWAMPlanner
     from lewam.eval.policy import LeWAMPolicy
     from torchvision.transforms import v2
@@ -144,9 +146,10 @@ def policy(weights, offset, seed, mode, reference):
                 actions = planner(local, history, goal, steps_to_goal=self._steps_left[replan], **kwargs)
             return local.normalize_actions(actions[:, : self.num_exec_actions])
 
-    planner = LeWAMHorizonPlanner(
-        horizon=cfg["H_max"], noise_horizon=horizon, refinement_steps=5 if mode == "gradient" else 0
-    )
+    if planner is None:
+        planner = LeWAMHorizonPlanner(
+            horizon=cfg["H_max"], noise_horizon=horizon, refinement_steps=5 if mode == "gradient" else 0
+        )
     return LocalPolicy(**args)
 
 
@@ -162,6 +165,24 @@ def settings(task, reference, data, count=CASES):
     if "model_xml_h5" in cfg.world:
         cfg.world.model_xml_h5 = str(data)
     return OmegaConf.to_container(cfg.world, resolve=True), OmegaConf.to_container(cfg.eval, resolve=True)
+
+
+def evaluate_agent(world, agent, batch, options):
+    offset = options["goal_offset_steps"]
+    world.set_policy(agent)
+    results = world.evaluate(
+        dataset=Endpoints(batch, offset),
+        start_steps=batch["step"].tolist(),
+        episodes_idx=batch["episode"].tolist(),
+        goal_offset=offset,
+        eval_budget=options["eval_budget"],
+        callables=options["callables"],
+    )
+    hits = results["episode_successes"].astype(int)
+    steps = np.asarray(agent._step)
+    if np.any((steps < 1) | (steps > options["eval_budget"]) | ((hits == 0) & (steps != options["eval_budget"]))):
+        raise ValueError("Unexpected episode duration")
+    return hits, steps
 
 
 def run(task, reference, data, weights, batch, seed, *, corrected=False, completed=()):
@@ -184,21 +205,7 @@ def run(task, reference, data, weights, batch, seed, *, corrected=False, complet
                 if (mode, name) in completed:
                     continue
                 agent = policy(weights, offset, seed, mode, upstream)
-                world.set_policy(agent)
-                results = world.evaluate(
-                    dataset=Endpoints(batch, offset),
-                    start_steps=batch["step"].tolist(),
-                    episodes_idx=batch["episode"].tolist(),
-                    goal_offset=offset,
-                    eval_budget=options["eval_budget"],
-                    callables=options["callables"],
-                )
-                hits = results["episode_successes"].astype(int)
-                steps = np.asarray(agent._step)
-                if np.any(
-                    (steps < 1) | (steps > options["eval_budget"]) | ((hits == 0) & (steps != options["eval_budget"]))
-                ):
-                    raise ValueError("Unexpected episode duration")
+                hits, steps = evaluate_agent(world, agent, batch, options)
                 print(task, seed, mode, name, int(hits.sum()), flush=True)
                 yield mode, name, hits.tolist(), steps.tolist()
     finally:

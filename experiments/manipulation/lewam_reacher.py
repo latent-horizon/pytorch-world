@@ -12,6 +12,59 @@ from torch_world.planning import LeWAMHorizonPlanner
 
 TOLERANCES = (0.05, 0.10, 0.20)
 REPEAT = 2
+CONFIRMATION_SEEDS = (100, 101, 102)
+
+
+def planning_policy(weights, offset, seed, *, horizon=5, mode="gradient", goal_cost=None):
+    cfg = weights[0]
+    if not 0 < horizon <= offset or horizon % cfg["fs"]:
+        raise ValueError("Planning horizon must cover whole action blocks up to the goal")
+    planner = LeWAMHorizonPlanner(
+        horizon=cfg["H_max"],
+        noise_horizon=offset // cfg["fs"],
+        rollout_limit=horizon // cfg["fs"],
+        refinement_steps=5 if mode == "gradient" else 0,
+        goal_cost=goal_cost,
+    )
+    return suite.policy(weights, offset, seed, mode, False, planner=planner)
+
+
+def prior_episodes():
+    root = Path(__file__).parent
+    with (root / "lewam_suite.csv").open() as file:
+        excluded = {int(r["episode"]) for r in csv.DictReader(file) if r["task"] == "reacher"}
+    with (root / "reacher/head.csv").open() as file:
+        excluded.update(int(r["episode"]) for r in csv.DictReader(file))
+    return excluded
+
+
+def confirmation_batches(data, offset, excluded):
+    used = set(excluded)
+    for seed in CONFIRMATION_SEEDS:
+        batch = suite.draw(data, offset, seed, {"pixels", "qpos", "qvel", "target_pos"}, excluded=used)
+        used.update(batch["episode"])
+        yield seed, batch
+
+
+def confirm(reference, data, weights, batch, seed):
+    import stable_worldmodel as swm
+
+    importlib.import_module(f"lewam.envs.{suite.PLUGINS['reacher']}_env")
+    world_args, options = suite.settings("reacher", reference, data, len(batch["index"]))
+    offset = options["goal_offset_steps"]
+    agents = {
+        "gradient_5": planning_policy(weights, offset, seed),
+        "gradient_25": suite.policy(weights, offset, seed, "gradient", False),
+    }
+    world = swm.World(**world_args, image_shape=(224, 224))
+    results = []
+    try:
+        for name, agent in agents.items():
+            hits, steps = suite.evaluate_agent(world, agent, batch, options)
+            results.append((name, "torch_world", hits, steps))
+    finally:
+        world.close()
+    return suite.records("reacher", seed, batch, results)
 
 
 def joint_error(positions, goal):
@@ -154,6 +207,13 @@ def records(batch, seed, results):
     return list(rows.values())
 
 
+def write_rows(path, rows):
+    with path.open("w") as file:
+        writer = csv.DictWriter(file, fieldnames=rows[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def main(args):
     import h5py
     import hdf5plugin
@@ -164,18 +224,21 @@ def main(args):
     weights = suite.models(args.checkpoint, args.device)
     _, options = suite.settings("reacher", args.reference, args.data)
     offset = options["goal_offset_steps"]
-    simulator = reacher.easy().physics.model.ptr
     args.output.mkdir(exist_ok=True, parents=True)
     with h5py.File(args.data) as data:
+        if args.confirm:
+            rows = []
+            for seed, batch in confirmation_batches(data, offset, prior_episodes()):
+                rows.extend(confirm(args.reference, args.data, weights, batch, seed))
+            write_rows(args.output / "confirmation.csv", rows)
+            return
+        simulator = reacher.easy().physics.model.ptr
         for seed in suite.SEEDS:
             batch = suite.draw(data, offset, seed, {"pixels", "qpos", "qvel", "target_pos"})
             plans = list(candidates(weights, batch, seed, offset, simulator))
             outcomes = records(batch, seed, evaluate(args.reference, args.data, weights, batch, seed))
             for name, rows in (("candidates", plans), ("outcomes", outcomes)):
-                with (args.output / f"{name}-{seed}.csv").open("w") as file:
-                    writer = csv.DictWriter(file, fieldnames=rows[0], lineterminator="\n")
-                    writer.writeheader()
-                    writer.writerows(rows)
+                write_rows(args.output / f"{name}-{seed}.csv", rows)
 
 
 if __name__ == "__main__":
@@ -183,4 +246,5 @@ if __name__ == "__main__":
     for key in ("reference", "checkpoint", "data", "output"):
         parser.add_argument(f"--{key}", required=True, type=Path)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--confirm", action="store_true")
     main(parser.parse_args())

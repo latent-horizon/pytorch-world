@@ -48,6 +48,8 @@ The [Push-T evaluation](https://github.com/latent-horizon/pytorch-world/tree/mai
 
 The [full evaluation](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/manipulation#lewam-goal-reaching-suite) also covers TwoRoom. Its 100-action goal is 20 dynamics steps away. With `noise_horizon=20` and `horizon=10`, the planner can roll out all 20 steps while the time input to the policy saturates at 10. Setting `refinement_steps=0` selects the best sampled plan without building a gradient graph.
 
+Set `rollout_limit` to cap the imagined dynamics steps while keeping the policy’s original time to goal. For example, `rollout_limit=2` with a frameskip of five scores at most ten actions ahead. The optional `goal_cost(prediction, target)` receives two latent tensors of shape `(batch * num_samples, embed_dim)` and returns one cost per proposal. It must be differentiable with respect to the prediction for gradient refinement. The default is mean squared latent error.
+
 For inference diagnostics, `LeWAMPlanner(flow_steps=32)` changes only the Euler
 integration budget. `LeWAMPlanner(noise_scale=0)` starts the flow at zero instead
 of a Gaussian draw, giving a deterministic centre-initialized proposal. This is

@@ -89,6 +89,40 @@ The separate Easy run retains the recorded start, marker position and goal image
 
 Each `candidates-<seed>.csv` compares 32 open-loop proposals from the initial observation. Compare predicted latent mean squared error with simulated maximum absolute joint error at actions 5 and 25. Rank the candidates within each start to measure how well the model chooses between alternatives. Closed-loop controllers can change the plan before action 25.
 
+### Reacher planning horizons and joint prediction
+
+Use `experiments.manipulation.lewam_reacher.planning_policy(weights, 25, seed)` for five-action gradient planning with latent distance on Reacher. It scores one imagined dynamics step and executes five controls. The goal is still the image 25 controls after the start. The `lewam_suite` command keeps the released planner configuration for comparisons with the authors’ implementation.
+
+The horizon experiment caps the imagined rollout at 5, 10 or 25 actions. The goal image stays 25 actions ahead of the initial frame. All controllers replan every five actions, keep the original time-to-go input and draw the same amount of proposal noise per active start at each replan. The baseline scores predicted image features by mean squared error.
+
+**Five-action gradient planning with latent distance reached 83 of 150 goals (55.3%).** Compared with the 25-action baseline, it gained 38 starts and lost 12. Successes rose from 20 to 29 for seed 42, 17 to 29 for seed 0 and 20 to 25 for seed 1. Both 25-action latent baselines reproduced the original outcomes and action counts. The table counts successes within 0.05 radians on both joints out of 150 starts per cell.
+
+| Actions planned | Best of 32, latent | Best of 32, joint | Gradient, latent | Gradient, joint |
+| ---: | ---: | ---: | ---: | ---: |
+| 5 | 67 | 70 | 83 | 69 |
+| 10 | 66 | 61 | 68 | 54 |
+| 25 | 54 | 46 | 57 | 56 |
+
+The [seed 42](reacher/planning-42.csv), [seed 0](reacher/planning-0.csv) and [seed 1](reacher/planning-1.csv) records share dataset indices with the original suite. These are the same starts used to investigate the planning problem, so an independent set of goals would be needed to confirm the selected horizon.
+
+For the [saved initial proposals](reacher/), selecting the lowest `cost_5` instead of the lowest `cost_25` reduced `error_5` on 134 starts, increased it on 12 and selected the same proposal on four. The median maximum joint error after the first five actions fell from 0.499 to 0.230 radians. This measures progress at the first replan only.
+
+The joint head learns to predict shoulder sine and cosine and the wrist angle from frozen LeWAM features. It uses 64 randomly selected frames from each of 512 training episodes and 32 validation episodes. The split excludes all evaluation episodes from head fitting and validation. The original LeWAM checkpoint used the training archive that supplies the evaluation windows.
+
+The head uses a two-hidden-layer MLP with widths 512 and 256, trained with AdamW for 50 epochs at a learning rate of 0.0005 and batch size 256. During planning the head decodes both the imagined state and the recorded goal image. The score squares the larger absolute joint error, with shoulder wraparound. Only the simulator checks success against the true goal angles.
+
+On the [2,048 validation frames](reacher/head.csv) the mean maximum joint error was 0.0078 radians. Both joints were within 0.05 radians on every frame. This checks decoding on recorded images. Accuracy on imagined features remains unknown. Joint scoring improved best-of-32 by three successes at five actions and scored lower in the other five comparisons.
+
+```bash
+python -m experiments.manipulation.lewam_reacher_head --reference lewam --checkpoint lewam-reacher --data reacher.h5 --output reacher
+```
+
+To compare only the recommended planner and the original 25-action gradient planner on fresh starts, use `--confirm`. Seeds 100, 101 and 102 select 50 windows each. The sampler excludes the earlier evaluation episodes, both joint-head splits and episodes drawn by prior confirmation seeds. The resulting `confirmation.csv` pairs both outcomes and action counts with the same start and goal image hashes. The released checkpoint was trained on this archive, so these starts are independent of the horizon selection experiment only.
+
+```bash
+python -m experiments.manipulation.lewam_reacher --confirm --reference lewam --checkpoint lewam-reacher --data reacher.h5 --output reacher
+```
+
 ## LeWAM Push-T checkpoint reproduction
 
 This evaluates the [released checkpoint](https://huggingface.co/LeWAM/lewam-pusht/tree/d8e7039c6e3d8eaec320ba0d0122a5e9c9ce23c2) in Pymunk. Each controller sees the same 50 windows per seed from the full [training archive](https://huggingface.co/datasets/LeWAM/lewam-pusht/tree/63346c94f4dbe62b4744261c6c99d63cbff3f6e6). The seeds control window selection and action noise. They share one set of trained weights. [Table 8](https://arxiv.org/html/2610.12818v1) reports direct and gradient control. The [release guide](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/docs/REPRODUCE.md#results-of-the-released-checkpoints) also reports best-of-32.

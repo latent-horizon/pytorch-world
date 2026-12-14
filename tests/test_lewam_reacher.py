@@ -107,3 +107,121 @@ def test_reacher_diagnostics_use_paired_suite_starts():
             assert all(0 <= t <= 50 for t in hits)
             strict, medium, loose = (t or 51 for t in hits)
             assert loose <= medium <= strict
+
+
+def test_joint_head_splits_disjoint_episodes_and_fixed_frames():
+    from experiments.manipulation.lewam_reacher_head import split_rows
+
+    ids = np.repeat([1, 2, 4, 5, 7, 8, 9, 10], 9)
+    train, valid = split_rows(ids, [2, 4, 4], train=4, valid=2, frames=5)
+    assert train.shape == (4, 5) and valid.shape == (2, 5)
+    rows = np.concatenate((train, valid))
+    assert np.all(np.diff(rows, axis=1) > 0)
+    assert np.all(ids[rows] == ids[rows[:, :1]])
+    assert set(ids[rows[:, 0]]) == {1, 5, 7, 8, 9, 10}
+    np.testing.assert_array_equal(train, split_rows(ids, [4, 2], train=4, valid=2, frames=5)[0])
+
+
+def test_joint_head_scores_predicted_poses_with_wrapped_shoulder_and_limited_wrist():
+    import torch
+
+    from experiments.manipulation.lewam_reacher_head import JointHead
+
+    head = JointHead(3)
+    head.net = torch.nn.Identity()
+    q = torch.tensor([[np.pi - 0.01, 1.5], [0, 2.7]])
+    g = torch.tensor([[-np.pi + 0.01, 1.5], [0, -2.7]])
+    predicted = head.targets(q).requires_grad_()
+    goal = head.targets(g)
+    cost = head.cost(predicted, goal)
+    torch.testing.assert_close(cost, torch.tensor([0.02**2, 5.4**2]))
+    cost.sum().backward()
+    assert torch.isfinite(predicted.grad).all() and predicted.grad.abs().sum() > 0
+
+
+def test_joint_head_examples_keep_pixels_and_labels_aligned():
+    from experiments.manipulation.lewam_reacher_head import training_data
+
+    episodes = np.repeat(np.arange(550), 70)
+    indices = np.arange(len(episodes))
+    data = {
+        "ep_idx": episodes,
+        "pixels": (indices % 256).astype(np.uint8)[:, None, None, None],
+        "qpos": np.stack((indices, episodes), axis=1),
+    }
+    examples = training_data(data, [7, 8, 9])
+    rows = examples["index"].ravel()
+    assert examples["train_size"] == 512 * 64
+    assert len(rows) == (512 + 32) * 64
+    assert not np.intersect1d(examples["episode"], [7, 8, 9]).size
+    np.testing.assert_array_equal(examples["pixels"], data["pixels"][rows])
+    np.testing.assert_array_equal(examples["qpos"], data["qpos"][rows])
+
+
+def test_reacher_planning_excludes_head_episodes_and_reproduces_baseline():
+    import csv
+    from itertools import product
+    from pathlib import Path
+
+    from experiments.manipulation.lewam_suite import SEEDS
+
+    root = Path(__file__).parents[1] / "experiments/manipulation"
+    with (root / "lewam_suite.csv").open() as file:
+        baseline = {(r["seed"], r["index"]): r for r in csv.DictReader(file) if r["task"] == "reacher"}
+    with (root / "reacher/head.csv").open() as file:
+        head = list(csv.DictReader(file))
+    assert len(head) == len({r["episode"] for r in head}) == 544
+    assert sum(r["split"] == "train" for r in head) == 512
+    assert sum(r["split"] == "validation" for r in head) == 32
+    assert {r["episode"] for r in head}.isdisjoint(r["episode"] for r in baseline.values())
+    for row in head:
+        assert 0 <= int(row["within_0.05"]) <= int(row["frames"]) == 64
+        assert np.isfinite(float(row["mean_error"]))
+    for seed in SEEDS:
+        with (root / f"reacher/planning-{seed}.csv").open() as file:
+            rows = list(csv.DictReader(file))
+        starts = [index for s, index in baseline if s == str(seed)]
+        variants = product(("5", "10", "25"), ("best_of_32", "gradient"), ("latent", "joint"), starts)
+        assert [(r["horizon"], r["controller"], r["score"], r["index"]) for r in rows] == list(variants)
+        for row in rows:
+            assert int(row["seed"]) == seed
+            hit, steps = int(row["success"]), int(row["steps"])
+            assert hit in (0, 1) and 1 <= steps <= 50 and (hit or steps == 50)
+            if row["horizon"] == "25" and row["score"] == "latent":
+                prior = baseline[row["seed"], row["index"]]
+                for key in ("success", "steps"):
+                    assert row[key] == prior[f"{row['controller']}_{key}"]
+
+
+def test_reacher_defaults_to_five_action_gradient_planning_with_original_countdown(monkeypatch):
+    from experiments.manipulation import lewam_reacher as reacher
+
+    def policy(weights, offset, seed, mode, reference, *, planner):
+        assert (offset, seed, mode, reference) == (25, 100, "gradient", False)
+        return planner
+
+    monkeypatch.setattr(reacher.suite, "policy", policy)
+    weights = ({"fs": 5, "H_max": 10}, None, None)
+    short = reacher.planning_policy(weights, 25, 100)
+    baseline = reacher.planning_policy(weights, 25, 100, horizon=25)
+    assert short.rollout_limit == 1 and baseline.rollout_limit == 5
+    for planner in (short, baseline):
+        assert planner.goal_cost is None and planner.refinement_steps == 5
+        assert planner.noise_horizon == 5 and planner.horizon == 10
+    with pytest.raises(ValueError):
+        reacher.planning_policy(weights, 25, 100, horizon=7)
+
+
+def test_reacher_confirmation_draws_exclude_prior_episodes_across_seeds():
+    from experiments.manipulation.lewam_reacher import confirmation_batches
+
+    episodes = np.repeat(np.arange(800), 26)
+    data = {"step_idx": np.tile(np.arange(26), 800), "ep_idx": episodes}
+    for key in ("pixels", "qpos", "qvel", "target_pos"):
+        data[key] = np.arange(len(episodes))
+    batches = list(confirmation_batches(data, 25, set(range(200))))
+    assert [seed for seed, _ in batches] == [100, 101, 102]
+    ids = np.concatenate([batch["episode"] for _, batch in batches])
+    assert len(ids) == len(set(ids)) == 150 and ids.min() >= 200
+    for _, batch in batches:
+        np.testing.assert_array_equal(batch["pixels"][:, 1], batch["index"] + 25)

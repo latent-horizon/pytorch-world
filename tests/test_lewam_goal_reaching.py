@@ -206,3 +206,50 @@ def test_best_of_k_does_not_build_a_gradient_graph(monkeypatch):
 
     monkeypatch.setattr(m, "predict_future", checked)
     planner(m, torch.zeros(1, 2, 8), torch.ones(1, 8), steps_to_goal=torch.tensor([4]))
+
+
+@pytest.mark.parametrize("refinement", [0, 1])
+def test_short_rollouts_preserve_goal_countdown_and_proposal_noise(monkeypatch, refinement):
+    m = model()
+    history, goal = torch.randn(2, 2, 8), torch.randn(2, 8)
+    times = []
+    sample = m.sample_actions
+
+    def record(*args, **kwargs):
+        times.append(kwargs["remaining"])
+        return sample(*args, **kwargs)
+
+    monkeypatch.setattr(m, "sample_actions", record)
+    states = []
+    for cap in (None, 2):
+        rng = torch.Generator().manual_seed(0)
+        planner = LeWAMHorizonPlanner(
+            num_samples=2, horizon=10, noise_horizon=5, rollout_limit=cap, refinement_steps=refinement
+        )
+        times.clear()
+        plan = planner(m, history, goal, steps_to_goal=[5, 1], generator=rng)
+        assert plan.shape[1] == (cap or 5) * m.frameskip
+        torch.testing.assert_close(times[0], torch.tensor([0.5, 0.5, 0.1, 0.1]))
+        torch.testing.assert_close(times[1], torch.tensor([0.4, 0.4, 0.1, 0.1]))
+        states.append(rng.get_state())
+    assert torch.equal(*states)
+    with pytest.raises(ValueError):
+        LeWAMHorizonPlanner(rollout_limit=0)
+
+
+def test_custom_goal_cost_selects_the_candidate_and_refines_with_gradients():
+    m = model()
+    history, goal = torch.randn(2, 2, 8), torch.randn(2, 8)
+    costs = []
+
+    def score(z, target):
+        torch.testing.assert_close(target, goal.repeat_interleave(3, 0))
+        loss = (z[:, 0] - target[:, 0]).square()
+        costs.append(loss)
+        return loss
+
+    planner = LeWAMHorizonPlanner(num_samples=3, refinement_steps=1, goal_cost=score)
+    planner(m, history, goal, steps_to_goal=[1, 2], generator=torch.Generator().manual_seed(0))
+    assert not costs[0].requires_grad and costs[1].requires_grad
+    torch.testing.assert_close(planner.last_diagnostics["warm_cost"], costs[0].reshape(2, 3).amin(1))
+    torch.testing.assert_close(planner.last_diagnostics["best_cost"], torch.stack(costs).reshape(-1, 2, 3).amin((0, 2)))
