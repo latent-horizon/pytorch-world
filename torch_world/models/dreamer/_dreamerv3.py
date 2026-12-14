@@ -216,7 +216,7 @@ class DreamerV3(WorldModel):
         probs = logp.exp()
         idx = torch.multinomial(probs.flatten(0, -2), 1).view(probs.shape[:-1]) if sample else probs.argmax(-1)
         onehot = F.one_hot(idx, self.classes).to(probs)
-        return (onehot + probs - probs.detach()).flatten(-2)
+        return (onehot + (probs - probs.detach())).flatten(-2)
 
     def initial(self, batch_size: int) -> Tensor:
         """The learned initial model state ``(batch_size, feat_dim)``: ``tanh`` of a learned ``h``, and the mode of

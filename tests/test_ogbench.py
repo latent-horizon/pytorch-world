@@ -72,6 +72,17 @@ def test_lanes_absorb_after_success_and_actions_are_rescaled(fake_ogbench):
     assert all(e.closed for e in fake_ogbench)
 
 
+def test_success_at_time_limit_only_terminates_the_successful_lane(fake_ogbench):
+    from torch_world.envs import OGBench
+
+    with OGBench("fake-navigate-v0", batch_size=2, max_episode_steps=1) as env:
+        env.reset(seed=0)
+        env.step(torch.tensor([[0.5], [0.0]]))
+        assert env.transition.success.tolist() == [True, False]
+        assert env.transition.terminated.tolist() == [True, False]
+        assert env.transition.truncated.tolist() == [False, True]
+
+
 def test_seeded_resets_own_their_global_numpy_stream(fake_ogbench):
     from torch_world.envs import OGBench
 

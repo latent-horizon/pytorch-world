@@ -120,7 +120,7 @@ def expert(env, seed):
         yield from panda_actions(env)
 
 
-def demonstrate(env, seed):
+def demonstrate(env, seed, *, training=False):
     if env.spec.id == PUSH_T:
         generator = torch.Generator().manual_seed(seed)
         demo = env.world.collect(26, noise=0, generator=generator)
@@ -128,18 +128,25 @@ def demonstrate(env, seed):
         if env.distance(start, goal).item() < 0.02:
             return None
         pixels = frame(demo["pixels"])
-        return pixels, demo["actions"][0, :-1], (start, goal, pixels[0])
+        actions = demo["actions"][0, :-1]
+        if training:
+            states = demo["states"][:, 1:]
+            rewards = -env.distance(states, goal)[0] - 0.001 * actions.square().sum(-1)
+            return pixels, actions, rewards
+        return pixels, actions, (start, goal, pixels[0])
     pixels = [reset(env, seed)]
     start = (copy.copy(env.envs[0].unwrapped.data), pixels[0]) if env.spec.id == CUBE else None
     if env.spec.id == REACH:
         upstream = env.envs[0]
         if upstream.task.get_reward(upstream.physics):
             return None
-    actions = []
+    actions, rewards = [], []
     for action in expert(env, seed):
         actions.append(action.clamp(-1, 1))
         pixels.append(frame(env.step(actions[-1][None])))
+        if training:
+            rewards.append(env.transition.reward.item())
         if hit(env):
-            return torch.stack(pixels), torch.stack(actions), start
+            return torch.stack(pixels), torch.stack(actions), torch.tensor(rewards) if training else start
         if env.transition.done.item():
             return None

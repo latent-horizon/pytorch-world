@@ -40,14 +40,15 @@ def test_manipulation_paired_starts_and_goals():
         verify_pairs(rows * 2, ["a", "b"], [4])
 
 
+class Backbone(torch.nn.Module):
+    def forward_features(self, x):
+        patches = torch.nn.functional.adaptive_avg_pool2d(x, 4).flatten(2).transpose(1, 2)
+        return {"x_norm_patchtokens": patches.repeat(1, 1, 128)}
+
+
 @pytest.mark.parametrize("name", ["lewam", "robojepa", "dreamerv3", "bc"])
 def test_manipulation_policy_update_and_rollout(name):
     from experiments.manipulation.run import Windows, train
-
-    class Backbone(torch.nn.Module):
-        def forward_features(self, x):
-            patches = torch.nn.functional.adaptive_avg_pool2d(x, 4).flatten(2).transpose(1, 2)
-            return {"x_norm_patchtokens": patches.repeat(1, 1, 128)}
 
     rng = torch.Generator().manual_seed(0)
     pixels = torch.randint(256, (10, 3, 64, 64), generator=rng, dtype=torch.uint8)
@@ -172,9 +173,11 @@ def test_visual_cube_restores_controls_and_image_across_tasks():
         reset(env, 10001)
         torch.testing.assert_close(reset(env, 10000, start), images[0])
         assert (cube.data.ctrl == controls).all()
+        env.max_episode_steps = len(actions)
         for action in actions:
             env.step(action[None])
         assert env.transition.success.item()
+        assert env.transition.terminated.item() and not env.transition.truncated.item()
 
 
 def test_push_t_pairs_tolerate_only_one_rgb_level_at_the_same_pose(monkeypatch):
@@ -201,7 +204,8 @@ def test_push_t_pairs_tolerate_only_one_rgb_level_at_the_same_pose(monkeypatch):
             reset(env, 21, start)
 
 
-def test_manipulation_pilot_records_all_paired_episodes():
+@pytest.mark.parametrize("filename", ["episodes.csv", "control.csv"])
+def test_manipulation_pilot_records_all_paired_episodes(filename):
     import csv
     import math
     from collections import Counter
@@ -210,7 +214,7 @@ def test_manipulation_pilot_records_all_paired_episodes():
     from experiments.manipulation.run import POLICIES
     from experiments.manipulation.tasks import CUBE, REACH, TASKS, task_id
 
-    path = Path(__file__).parents[1] / "experiments/manipulation/episodes.csv"
+    path = Path(__file__).parents[1] / "experiments/manipulation" / filename
     with path.open() as file:
         rows = list(csv.DictReader(file))
     assert Counter(row["task"] for row in rows) == dict.fromkeys(TASKS, 100)
@@ -231,3 +235,70 @@ def test_manipulation_pilot_records_all_paired_episodes():
                 assert 1 <= steps <= limit and (success or steps == limit)
                 if task == REACH:
                     assert reward == success
+
+
+def test_control_windows_align_rewards_and_terminate_only_at_episode_end():
+    from experiments.manipulation.run import Windows
+
+    frames = torch.zeros(6, 3, 4, 4, dtype=torch.uint8)
+    actions = torch.zeros(5, 2)
+    data = Windows([(frames, actions), (frames[:5], actions[:4])], rewards=[torch.arange(5), torch.arange(5, 9)])
+    rewards, terminated = data.outcomes(torch.arange(3))
+    assert rewards.tolist() == [[0, 1, 2, 3], [1, 2, 3, 4], [5, 6, 7, 8]]
+    assert terminated.tolist() == [[False] * 4, [False] * 3 + [True], [False] * 3 + [True]]
+    with pytest.raises(ValueError):
+        Windows([(frames, actions)], rewards=[torch.zeros(4)])
+
+
+@pytest.mark.parametrize("name", ["lewam", "robojepa", "dreamerv3"])
+def test_control_trains_and_restarts_from_same_goal_without_retrieval(name, monkeypatch):
+    from experiments.manipulation.run import Windows, train
+    from torch_world.planning import CEM
+
+    rng = torch.Generator().manual_seed(0)
+    pixels = torch.randint(256, (9, 3, 64, 64), generator=rng, dtype=torch.uint8)
+    actions = torch.rand(8, 2, generator=rng) * 2 - 1
+    data = Windows([(pixels, actions)], rewards=[torch.arange(8).float()])
+    monkeypatch.setattr(data, "candidates", lambda *args: pytest.fail("Unexpected retrieval"))
+    calls = []
+    original = CEM.__call__
+
+    def record(self, model, z, goal, **kwargs):
+        calls.append((z.size(1), kwargs["past_actions"]))
+        return original(self, model, z, goal, **kwargs)
+
+    monkeypatch.setattr(CEM, "__call__", record)
+    controller, loss = train(name, data, 1, Backbone(), control=True)
+    assert torch.isfinite(torch.tensor(loss))
+    with torch.no_grad():
+        policy = controller.episode(pixels[-1:], 42)
+        first = policy(pixels[:1])
+        second = policy(pixels[1:2])
+        again = controller.episode(pixels[-1:], 42)(pixels[:1])
+    torch.testing.assert_close(first, again)
+    assert first.shape == second.shape == (1, 4 if name == "lewam" else 1, 2)
+    assert first.abs().max() <= 1 and second.abs().max() <= 1
+    if name == "robojepa":
+        assert [length for length, _ in calls] == [1, 2, 1]
+        torch.testing.assert_close(calls[1][1], first)
+    if name == "dreamerv3":
+        assert all(
+            next(head.parameters()).grad is not None for head in (controller.model.actor, controller.model.critic)
+        )
+        assert controller.model.slow_critic[-1].weight.count_nonzero()
+
+
+def test_push_t_control_uses_same_demonstration_and_native_rewards():
+    pytest.importorskip("mujoco")
+    from experiments.manipulation.tasks import PUSH_T, demonstrate, environment, reset
+
+    with environment(PUSH_T) as env:
+        frames, actions, start = demonstrate(env, 10008)
+        train_frames, controls, rewards = demonstrate(env, 10008, training=True)
+        assert torch.equal(train_frames, frames) and torch.equal(controls, actions)
+        reset(env, 10008, start)
+        observed = []
+        for action in actions:
+            env.step(action[None])
+            observed.append(env.transition.reward.item())
+        torch.testing.assert_close(rewards, torch.tensor(observed))

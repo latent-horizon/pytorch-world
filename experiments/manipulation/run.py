@@ -7,6 +7,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from experiments.manipulation.control import Controller, train_actor
 from experiments.manipulation.tasks import CUBE, TASKS, demonstrate, environment, frame, hit, reset, task_id
 from torch_world.losses import SIGReg
 from torch_world.models import DreamerV3, LeWAM, RoboJEPA
@@ -22,11 +23,15 @@ def features(images):
 
 
 class Windows:
-    def __init__(self, demos, device="cpu"):
+    def __init__(self, demos, device="cpu", *, rewards=None):
         pixels, actions = zip(*demos, strict=True)
         lengths = torch.tensor([len(a) for a in actions])
         if (lengths < CHUNK).any() or any(len(x) != len(a) + 1 for x, a in demos):
             raise ValueError("Expected at least four actions with one more observation per demonstration")
+        if rewards is not None:
+            if any(r.shape != (len(a),) for r, a in zip(rewards, actions, strict=True)):
+                raise ValueError("Expected one reward per action")
+            self.rewards = torch.cat(rewards).float().to(device)
         self.pixels = torch.cat(pixels).to(device)
         self.actions = torch.cat(actions).to(device)
         episode = torch.arange(len(demos)).repeat_interleave(lengths - CHUNK + 1)
@@ -43,6 +48,10 @@ class Windows:
             self.actions[self.actions_at[indices]],
             self.pixels[self.ends[indices]],
         )
+
+    def outcomes(self, indices):
+        terminated = self.frames_at[indices, 1:] == self.ends[indices, None]
+        return self.rewards[self.actions_at[indices]], terminated
 
     def candidates(self, pixels, goal):
         query = torch.cat([features(pixels), features(goal)], 1)
@@ -80,7 +89,7 @@ class Cloning(nn.Module):
         return {"loss": F.mse_loss(self.predict(pixels[:, 0], goal), actions)}
 
 
-def build(name, actions, backbone):
+def build(name, actions, backbone, *, control=False):
     dim = actions.size(-1)
     if name == "bc":
         return Cloning(dim)
@@ -110,14 +119,23 @@ def build(name, actions, backbone):
             encoder=PatchTokens(backbone, size=56, normalize=True),
         )
     if name == "dreamerv3":
-        return DreamerV3(dim, cnn_depth=8, deter_dim=128, stoch=16, classes=16, hidden_dim=128, cost_on="stoch")
+        return DreamerV3(
+            dim,
+            in_channels=6 if control else 3,
+            cnn_depth=8,
+            deter_dim=128,
+            stoch=16,
+            classes=16,
+            hidden_dim=128,
+            cost_on="stoch",
+        )
     raise ValueError(name)
 
 
-def train(name, data, updates, backbone=None):
+def train(name, data, updates, backbone=None, *, control=False):
     torch.manual_seed(0)
     device = data.pixels.device
-    model = build(name, data.actions.cpu(), backbone).to(device)
+    model = build(name, data.actions.cpu(), backbone, control=control).to(device)
     if name == "robojepa":
         encoded = torch.cat([model.encode(x[:, None])[:, 0] for x in data.pixels.split(64)])
 
@@ -133,9 +151,15 @@ def train(name, data, updates, backbone=None):
 
     rng = torch.Generator().manual_seed(0)
     batches = torch.randint(len(data.keys), (updates, 32), generator=rng).to(device)
+    if control and name == "dreamerv3":
+        loss = train_actor(model, data, batches)
+        return Controller(model.eval(), data.actions.size(-1)), loss
     log = fit(model, batches, epochs=1, clip=1.0, inputs=inputs)
     if not torch.isfinite(torch.tensor(log["loss"])).all():
         raise RuntimeError(f"Nonfinite {name} loss")
+
+    if control and name != "bc":
+        return Controller(model, data.actions.size(-1)), log["loss"][-1]
 
     def policy(pixels, goal):
         if name == "bc":
@@ -170,10 +194,10 @@ def verify_pairs(rows, policies, seeds):
         raise ValueError("Repeated start and goal")
 
 
-def cases(env, count, offset):
+def cases(env, count, offset, *, training=False):
     for i in range(count):
         for seed in range(offset + i, offset + 10000, count):
-            demo = demonstrate(env, seed)
+            demo = demonstrate(env, seed, training=training)
             if demo is not None and (offset or len(demo[1]) >= CHUNK):
                 yield seed, demo
                 break
@@ -188,11 +212,12 @@ def rollout(env, seed, demo, policy, device):
     if not torch.equal(obs, pixels[0]):
         raise ValueError(f"Reset mismatch at seed {seed}")
     goal = pixels[-1:].to(device)
+    plan_actions = policy.episode(goal, seed) if isinstance(policy, Controller) else lambda x: policy(x, goal)
     total = 0.0
     steps = 0
     while True:
-        plan = policy(obs[None].to(device), goal)[0].cpu()
-        if plan.shape != (CHUNK, env.action_dim) or not (plan.abs() <= 1).all():
+        plan = plan_actions(obs[None].to(device))[0].cpu()
+        if plan.shape not in ((1, env.action_dim), (CHUNK, env.action_dim)) or not (plan.abs() <= 1).all():
             raise ValueError("Invalid action plan")
         for action in plan:
             obs = frame(env.step(action[None]))
@@ -209,15 +234,16 @@ def rollout(env, seed, demo, policy, device):
                 }
 
 
-def run(task, demos=100, updates=1000, starts=100, device="cpu", backbone=None):
+def run(task, demos=100, updates=1000, starts=100, device="cpu", backbone=None, *, control=False):
     if min(demos, updates, starts) < 1 or max(demos, starts) > 10000:
         raise ValueError("Invalid pilot budget")
     if task == CUBE and (demos % 5 or starts % 5):
         raise ValueError("OGBench requires equal counts for all five goals")
     torch.set_num_threads(2)
     with environment(task) as env:
-        examples = list(cases(env, demos, 0))
-        data = Windows([demo[:2] for _, demo in examples], device)
+        examples = list(cases(env, demos, 0, training=control))
+        rewards = [demo[2] for _, demo in examples] if control else None
+        data = Windows([demo[:2] for _, demo in examples], device, rewards=rewards)
         print(f"task={task} train_seeds={[seed for seed, _ in examples]} windows={len(data.keys)}", flush=True)
         train_hashes = {digest(d[0][0]) for _, d in examples}
         if backbone is None:
@@ -229,7 +255,7 @@ def run(task, demos=100, updates=1000, starts=100, device="cpu", backbone=None):
         held_out = list(cases(env, starts, 10000))
         print(f"task={task} test_cases={len(held_out)}", flush=True)
         for name in POLICIES[2:]:
-            policies[name], loss = train(name, data, updates, backbone)
+            policies[name], loss = train(name, data, updates, backbone, control=control)
             print(f"task={task} policy={name} step={updates} loss={loss:.5f}", flush=True)
         rows, seeds = [], []
         for seed, demo in held_out:
@@ -281,6 +307,7 @@ if __name__ == "__main__":
     parser.add_argument("--demos", type=int, default=100)
     parser.add_argument("--updates", type=int, default=1000)
     parser.add_argument("--starts", type=int, default=100)
+    parser.add_argument("--control", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    save(run(args.task, args.demos, args.updates, args.starts, args.device), args.output)
+    save(run(args.task, args.demos, args.updates, args.starts, args.device, control=args.control), args.output)

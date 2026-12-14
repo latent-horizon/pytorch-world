@@ -71,6 +71,17 @@ def test_categoricals_unimix_and_straight_through():
     assert logits.grad.abs().sum() > 0
 
 
+def test_matching_discrete_states_tie_exactly_for_planning():
+    model = dreamer(stoch=16, classes=16, cost_on="stoch")
+    logits = torch.zeros(2, 16, 16)
+    logits[0, :, 0] = 0.01
+    categorical = model._draw(model._dist(logits.flatten(1)), sample=False)
+    states = torch.cat([torch.zeros(2, model.deter_dim), categorical], dim=1)
+    costs = model.cost(states[:, None], states[1:])
+    assert costs.tolist() == [0, 0]
+    assert costs.argmin().item() == 0
+
+
 def test_shapes_rollout_and_filtering():
     model = dreamer().eval()
     obs, actions, _ = batch()
