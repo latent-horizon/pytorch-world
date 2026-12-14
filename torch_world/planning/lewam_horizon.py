@@ -29,14 +29,17 @@ class LeWAMHorizonPlanner:
         proximity=0.01,
         grad_clip=10.0,
         action_clip=3.0,
+        noise_horizon=None,
     ):
         if (
             min(num_samples, horizon) < 1
             or refinement_steps < 0
+            or (noise_horizon is not None and (not isinstance(noise_horizon, int) or not 1 <= noise_horizon <= horizon))
             or lr <= 0
             or min(proximity, grad_clip, action_clip) < 0
         ):
             raise ValueError("Invalid horizon planning budget")
+        self.noise_horizon = noise_horizon
         self.num_samples, self.horizon = num_samples, horizon
         self.refinement_steps, self.lr, self.proximity = refinement_steps, lr, proximity
         self.grad_clip, self.action_clip = grad_clip, action_clip
@@ -48,7 +51,7 @@ class LeWAMHorizonPlanner:
         future = model.predict_future(history, model.denormalize_actions(clean), history_pad=pad)[:, :1]
         return torch.cat((history[:, 1:], future), 1), torch.cat((pad[:, 1:], torch.zeros_like(pad[:, :1])), 1)
 
-    def __call__(self, model, z, goal, *, steps_to_goal, history_pad=None, generator=None):
+    def __call__(self, model, z, goal, *, steps_to_goal, history_pad=None, generator=None, clamp=True):
         if model.training or getattr(model, "goal_type", None) != "sampled":
             raise ValueError("Horizon planning requires an eval-mode sampled-goal checkpoint")
         if model.num_states != 1 or model.state_dim:
@@ -59,6 +62,8 @@ class LeWAMHorizonPlanner:
             raise ValueError("steps_to_goal must be finite positive (B,) dynamics-step counts")
         index = left.round().clamp(1, self.horizon).long() - 1
         length = int(index.max()) + 1
+        if self.noise_horizon is not None and length > self.noise_horizon:
+            raise ValueError("The noise horizon must cover every imagined step")
         history = z.detach().repeat_interleave(n, 0)
         target = goal.detach().repeat_interleave(n, 0)
         pad = torch.zeros(z.shape[:2], dtype=torch.bool, device=z.device) if history_pad is None else history_pad
@@ -88,6 +93,12 @@ class LeWAMHorizonPlanner:
                 block = model.normalize_actions(actions[:, : model.frameskip])
                 proposals.append(block)
                 h, p = self._next(model, h, p, block)
+            if self.noise_horizon is not None:
+                for _ in range(length, self.noise_horizon):
+                    torch.randn(b * n, model.chunk_size, model.action_dim, device=z.device, generator=generator)
+                if self.refinement_steps:
+                    for _ in range(self.noise_horizon):
+                        torch.randn(b * n, 1, model.embed_dim, device=z.device, generator=generator)
             anchor = torch.stack(proposals, 1)
             best, best_cost = anchor.clone(), rollout(anchor)
             warm_cost = best_cost.view(b, n).min(1).values
@@ -118,4 +129,4 @@ class LeWAMHorizonPlanner:
             "warm_cost": warm_cost.detach(),
             "best_cost": best_cost.view(b, n).min(1).values.detach(),
         }
-        return model.denormalize_actions(selected, clamp=True).detach()
+        return model.denormalize_actions(selected, clamp=clamp).detach()

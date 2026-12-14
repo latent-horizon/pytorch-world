@@ -44,6 +44,8 @@ The default encoder projector remains the legacy MLP, preserving existing checkp
 
 `LeWAMPlanner` ranks a single chunk toward the goal and can refine it with a squared-distance penalty to its learned proposal. It keeps the best iterate, including the unrefined proposal. For sampled-goal checkpoints, `LeWAMHorizonPlanner` instead alternates policy proposals and predicted states over multiple dynamics steps and refines every proposal with Adam. Neither planner certifies geometric feasibility.
 
+The [Push-T evaluation](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/manipulation#lewam-push-t-checkpoint-reproduction) sets `noise_horizon=5` on `LeWAMHorizonPlanner` to match the released planner’s random draws as the time to the goal shrinks. The default draws only for the remaining steps. Calling the planner with `clamp=False` returns physical actions without clipping them to the model’s action bounds. The default keeps those bounds.
+
 For inference diagnostics, `LeWAMPlanner(flow_steps=32)` changes only the Euler
 integration budget. `LeWAMPlanner(noise_scale=0)` starts the flow at zero instead
 of a Gaussian draw, giving a deterministic centre-initialized proposal. This is

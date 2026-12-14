@@ -22,11 +22,31 @@ The accepted training seeds match the previous control pilot. All policies now s
 - **RoboJEPA** uses two-step rollouts from randomly chosen valid prefixes. The second prediction contributes the autoregressive loss, with feedback detached. The frozen DINOv2 encoder, small predictor and CEM budget are unchanged.
 - **DreamerV3** keeps the offline actor and critic settings below. Only Push-T changes its training targets.
 
+## LeWAM Push-T checkpoint reproduction
+
+This evaluates the [released checkpoint](https://huggingface.co/LeWAM/lewam-pusht/tree/d8e7039c6e3d8eaec320ba0d0122a5e9c9ce23c2) in Pymunk. Each controller sees the same 50 windows per seed from the full [training archive](https://huggingface.co/datasets/LeWAM/lewam-pusht/tree/63346c94f4dbe62b4744261c6c99d63cbff3f6e6). The seeds control window selection and action noise. They share one set of trained weights. [Table 8](https://arxiv.org/html/2610.12818v1) reports direct and gradient control. The [release guide](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/docs/REPRODUCE.md#results-of-the-released-checkpoints) also reports best-of-32.
+
+| Controller | Seed 42 | Seed 0 | Seed 1 | Total | Success | Published |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 39/50 | 45/50 | 43/50 | 127/150 | 84.7% | 85.3% |
+| Best of 32 | 47/50 | 47/50 | 49/50 | 143/150 | 95.3% | 95.3% |
+| Gradient | 49/50 | 48/50 | 48/50 | 145/150 | 96.7% | 98.7% |
+
+On one Modal T4, the authors’ model, policy and planner evaluated through `stable_worldmodel.World` agreed with `torch_world` on **450 of 450 binary outcomes**. Both used the same recorded endpoints. Gradient planning solved 20 cases that direct control missed and lost two that direct control solved, a net gain of 12 percentage points. Both implementations finished three successes below the published gradient result. This check leaves that difference unexplained.
+
+[Paired cases](pusht.csv) record the episode, absolute row, start and goal RGB hashes, first hit or timeout, and action count. We follow the [authors’ sampler](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/lewam/eval/episodes.py#L92-L109), including its exclusion of the last eligible row. The initial and goal images come from the recording, 25 actions apart. After each five-action block, surviving cases replan from the simulator image and the observation five actions earlier. Gradient planning refines all 32 proposals with five Adam steps.
+
+Success requires a joint pusher and block position error below 20 pixels and a block angle error below 20 degrees within 50 actions. None of the 150 starts meets both thresholds. Median block displacement is 21.7 pixels. For the 13 goals with at least 100 pixels of block displacement, direct control solved 8 and gradient planning solved all 13. The 7% pilot trained a small model on 100 demonstrations in MuJoCo and tested held-out starts with a median displacement of 100 pixels. These runs change the weights, simulator and goal distribution together, so their difference cannot isolate a planner effect.
+
 ## Separate evaluation protocols
 
-**Released LeWAM on Push-T** reached 85 of 100 goals. [Episode records](released.csv) use one sampled window from each of the first 100 episodes of the [authors’ dataset](https://huggingface.co/datasets/LeWAM/lewam-pusht). These episodes share an initial pose. The median block displacement in these windows was 4.3 pixels, compared with 100 pixels for the pilot. The release check uses the [published weights](https://huggingface.co/LeWAM/lewam-pusht), 224 × 224 images, Pymunk, a 25-step goal offset and a 50-action limit. It executes five actions at a time without planner refinement. The seeds in this table control policy sampling and simulator reset. The dataset index identifies the actual start.
+**Earlier LeWAM subset check on Push-T** reached 85 of 100 goals. [Episode records](released.csv) use one sampled window from each of the first 100 episodes of the [authors’ dataset](https://huggingface.co/datasets/LeWAM/lewam-pusht). These episodes share an initial pose. The median block displacement in these windows was 4.3 pixels, compared with 100 pixels for the pilot. The release check uses the [published weights](https://huggingface.co/LeWAM/lewam-pusht), 224 × 224 images, Pymunk, a 25-step goal offset and a 50-action limit. It executes five actions at a time without planner refinement. The seeds in this table control policy sampling and simulator reset. The dataset index identifies the actual start.
 
 **Online DreamerV3 on Reacher** trained from scratch on 100 episodes of 100 actions without demonstrations or goal images. It samples latent states and actions, uses the score-function actor loss and trains on four 64-transition replay sequences per update. The ten updates after each episode total 1,000. Time limits preserve bootstrapping. [Evaluation](online.csv) uses the same first-positive-reward metric and 100 held-out cases as offline Reacher. It reached the target in 41 cases.
+
+[DreamerV3 Table 12](https://arxiv.org/pdf/2301.04104#page=36) reports a Reacher Easy score of 951 from full episodes after one million interaction steps. The [visual control configuration](https://github.com/danijar/dreamerv3/blob/e01491fad6434b2245a3b8ca201dd7faedcc458c/dreamerv3/configs.yaml#L184-L187) uses a training ratio of 256. A first-hit rate after 10,000 interactions cannot be compared to that return.
+
+**RoboJEPA** evaluates a pretrained visual encoder and predictor on four [custom RoboCasa365 tasks](https://github.com/facebookresearch/robo_jepa/blob/f93106f5f4a451fd526d51778aa8ab7c852eb824/docs/planning.md#L57-L100). Reach and ObjectReach use normalized cumulative reward. ObstacleReach and ObjectPush use final reward. The release notes flag differences from Table 14 in kitchens, distance ranges, gripper search and the ObstacleReach horizon. The five-task pilot supplies no matching scores.
 
 ## Previous model-specific control
 
@@ -121,6 +141,12 @@ The current `--control` flag runs the corrected comparison. For the earlier cont
 
 ```bash
 python -m experiments.manipulation.released --data pusht.h5 --checkpoint lewam-pusht --reference lewam --output released.csv
+```
+
+For the three-seed evaluation, install hdf5plugin to read the decompressed HDF5 archive. The SHA-256 digest of `pusht.h5.zst` is `a075dcd49120844a1720cd3f650519f934a632b5c3e9a5a4e413ba8b020aaa43` and the digest of `lewam_best.pt` is `e649a703b224e4144fa068b73ae6ab3735cf60b81ed2ffe36898c1e26474d5fb`. The evaluation uses PyTorch 2.8.0, Gymnasium 1.2.3, Pymunk 7.2.0, pygame 2.6.1 and 224 × 224 observations. Use a single batch of 50 per draw to preserve the order of random samples. CPU and CUDA generators can produce different trajectories.
+
+```bash
+SDL_VIDEODRIVER=dummy python -m experiments.manipulation.pusht --data pusht.h5 --checkpoint lewam-pusht --reference lewam --device cuda --output pusht.csv
 ```
 
 A small end-to-end check uses `--demos 5 --starts 5 --updates 1`. ManiSkill uses CPU physics and requires a working Vulkan renderer. Use `--device cuda` for training on a GPU. The control runs used Modal T4 GPUs, OSMesa for Reacher, EGL for Push-T and OGBench, and Vulkan for ManiSkill. The original Reacher run trained on CPU.

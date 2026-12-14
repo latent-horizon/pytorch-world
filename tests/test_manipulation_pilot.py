@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 import torch
 
@@ -417,6 +418,102 @@ def test_released_push_t_records_distinct_dataset_windows():
         assert 1 <= int(row["steps"]) <= 50
         if not int(row["success"]):
             assert int(row["steps"]) == 50
+
+
+def test_push_t_paper_draw_matches_upstream_eligible_rows():
+    from experiments.manipulation.pusht import draw, sample_rows
+
+    lengths = np.array([26, 23, 28, 51, 65])
+    offsets = lengths.cumsum() - lengths
+    eligible = np.concatenate([np.arange(o, o + length - 25) for o, length in zip(offsets, lengths, strict=True)])
+    for seed in [42, 0, 1]:
+        expected = np.sort(eligible[np.random.default_rng(seed).choice(len(eligible) - 1, 50, replace=False)])
+        rows = np.arange(sum(lengths))
+        data = draw({"ep_len": lengths, "ep_offset": offsets.astype(np.uint64), "pixels": rows, "state": -rows}, seed)
+        episodes, indices = data["episode"], data["index"]
+        np.testing.assert_array_equal(data["start"], expected)
+        np.testing.assert_array_equal(data["goal"], expected + 25)
+        np.testing.assert_array_equal(data["state"], -expected)
+        np.testing.assert_array_equal(data["goal_state"], -expected - 25)
+        np.testing.assert_array_equal(indices, expected)
+        assert np.all(indices >= offsets[episodes]) and np.all(indices + 25 < offsets[episodes] + lengths[episodes])
+        assert len(np.unique(episodes)) < len(indices)
+    with pytest.raises(ValueError):
+        sample_rows(lengths[:2], offsets[:2], 0)
+
+
+def test_push_t_batch_uses_recorded_start_and_freezes_each_success():
+    from experiments.manipulation.pusht import evaluate
+
+    def image(level):
+        return np.full((4, 4, 3), level, dtype=np.uint8)
+
+    class Env:
+        def reset(self, seed):
+            self.steps = 0
+
+        def _set_state(self, state):
+            self.state = state
+
+        def _set_goal_state(self, goal):
+            self.goal = goal
+
+        def step(self, action):
+            assert self.steps < self.goal
+            self.steps += 1
+            return None, 0, self.steps == self.goal, False, {}
+
+        def render(self):
+            assert self.steps > 0
+            return image(self.steps)
+
+    class Model(torch.nn.Module):
+        frameskip = 5
+
+        def encode(self, pixels):
+            return pixels.mean((-2, -1))
+
+        def sample_actions(self, history, goals, *, history_pad, remaining, generator, clamp):
+            if len(goals) == 2:
+                assert history_pad[:, 0].all() and not history_pad[:, 1].any()
+                assert torch.all(history[0, 1] < history[1, 1])
+                torch.testing.assert_close(remaining, torch.tensor([0.5, 0.5]))
+                self.last = history[1, 1].clone(), goals[1].clone()
+            else:
+                assert not history_pad.any()
+                torch.testing.assert_close(history[0, 0], self.last[0])
+                torch.testing.assert_close(goals[0], self.last[1])
+                torch.testing.assert_close(remaining, torch.tensor([0.4]))
+            return torch.zeros(len(history), 10, 2)
+
+    batch = {
+        "state": [0, 0],
+        "goal_state": [1, 7],
+        "start": np.stack([image(0), image(10)]),
+        "goal": np.stack([image(20), image(40)]),
+    }
+    policy = Model()
+    policy.weight = torch.nn.Parameter(torch.zeros(()))
+    steps, hits = evaluate([Env(), Env()], policy, batch, 42, "reactive")
+    assert steps.tolist() == [1, 7] and hits.all()
+
+
+def test_push_t_paper_records_all_paired_draws():
+    import csv
+    from pathlib import Path
+
+    path = Path(__file__).parents[1] / "experiments/manipulation/pusht.csv"
+    with path.open() as file:
+        rows = list(csv.DictReader(file))
+    assert [int(row["seed"]) for row in rows] == [seed for seed in (42, 0, 1) for _ in range(50)]
+    assert len({row["index"] for row in rows}) == 150
+    for row in rows:
+        assert len(row["start"]) == len(row["goal"]) == 16
+        for mode in ("reactive", "best_of_32", "gradient"):
+            assert row[f"{mode}_success"] in ("0", "1")
+            assert 1 <= int(row[f"{mode}_steps"]) <= 50
+            if row[f"{mode}_success"] == "0":
+                assert int(row[f"{mode}_steps"]) == 50
 
 
 def test_online_reacher_evaluation_matches_offline_starts():

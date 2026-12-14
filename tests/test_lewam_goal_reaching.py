@@ -155,7 +155,40 @@ def test_gradient_planner_numerical_parity_with_upstream():
     expected = ref._gradient_plan(z, pad, g, left)
     # Upstream accumulates model gradients; our API intentionally does not.
     m.zero_grad(set_to_none=True)
-    ours = LeWAMHorizonPlanner(num_samples=3, horizon=4, refinement_steps=3)
-    actual = ours(m, z, g, history_pad=pad, steps_to_goal=left, generator=torch.Generator().manual_seed(9))
+    ours = LeWAMHorizonPlanner(num_samples=3, horizon=4, refinement_steps=3, noise_horizon=ref.rollout_steps)
+    local_rng = torch.Generator().manual_seed(9)
+    actual = ours(m, z, g, history_pad=pad, steps_to_goal=left, generator=local_rng)
+    assert torch.equal(local_rng.get_state(), generator.get_state())
     torch.testing.assert_close(actual, m.denormalize_actions(expected, clamp=True), atol=2e-6, rtol=1e-5)
     assert all(p.grad is None for p in m.parameters())
+
+
+@pytest.mark.parametrize("refinements", [0, 5])
+def test_paper_planner_consumes_the_same_draws_as_full_horizon(refinements):
+    m = model()
+    planner = LeWAMHorizonPlanner(num_samples=3, horizon=4, refinement_steps=refinements, noise_horizon=3)
+    actual = torch.Generator().manual_seed(9)
+    expected = torch.Generator().manual_seed(9)
+    z, goal = torch.randn(2, 2, 8), torch.randn(2, 8)
+    for remaining in [3, 2, 1]:
+        planner(m, z, goal, steps_to_goal=torch.full((2,), remaining), generator=actual)
+        for _ in range(3):
+            torch.randn(6, 4, 2, generator=expected)
+        if refinements:
+            for _ in range(3):
+                torch.randn(6, 1, 8, generator=expected)
+        assert torch.equal(actual.get_state(), expected.get_state())
+
+
+def test_paper_planner_can_return_unclipped_actions():
+    m = model()
+    m.action_mean.fill_(5)
+    planner = LeWAMHorizonPlanner(num_samples=2, horizon=4, refinement_steps=0, noise_horizon=2)
+    history, goal = torch.zeros(1, 2, 8), torch.zeros(1, 8)
+    for clamp in (True, False):
+        actions = planner(
+            m, history, goal, steps_to_goal=torch.ones(1), generator=torch.Generator().manual_seed(0), clamp=clamp
+        )
+        assert actions.eq(1).all() if clamp else actions.gt(1).all()
+    with pytest.raises(ValueError, match="noise horizon"):
+        planner(m, history, goal, steps_to_goal=torch.tensor([3]))
