@@ -225,3 +225,26 @@ def test_reacher_confirmation_draws_exclude_prior_episodes_across_seeds():
     assert len(ids) == len(set(ids)) == 150 and ids.min() >= 200
     for _, batch in batches:
         np.testing.assert_array_equal(batch["pixels"][:, 1], batch["index"] + 25)
+
+
+def test_reacher_confirmation_records_are_fresh_and_paired():
+    import csv
+    from pathlib import Path
+
+    from experiments.manipulation.lewam_reacher import CONFIRMATION_SEEDS, prior_episodes
+    from experiments.manipulation.lewam_suite import CASES
+
+    path = Path(__file__).parents[1] / "experiments/manipulation/reacher/confirmation.csv"
+    with path.open() as file:
+        rows = list(csv.DictReader(file))
+    assert [int(r["seed"]) for r in rows] == [s for s in CONFIRMATION_SEEDS for _ in range(CASES)]
+    episodes = {int(r["episode"]) for r in rows}
+    assert len(episodes) == len(rows) and episodes.isdisjoint(prior_episodes())
+    assert len({r["index"] for r in rows}) == len(rows)
+    for row in rows:
+        assert row["task"] == "reacher"
+        assert len(bytes.fromhex(row["start"])) == len(bytes.fromhex(row["goal"])) == 8
+        for horizon in (5, 25):
+            hit = int(row[f"gradient_{horizon}_success"])
+            steps = int(row[f"gradient_{horizon}_steps"])
+            assert hit in (0, 1) and 1 <= steps <= 50 and (hit or steps == 50)

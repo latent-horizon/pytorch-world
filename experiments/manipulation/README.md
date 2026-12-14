@@ -103,7 +103,7 @@ The horizon experiment caps the imagined rollout at 5, 10 or 25 actions. The goa
 | 10 | 66 | 61 | 68 | 54 |
 | 25 | 54 | 46 | 57 | 56 |
 
-The [seed 42](reacher/planning-42.csv), [seed 0](reacher/planning-0.csv) and [seed 1](reacher/planning-1.csv) records share dataset indices with the original suite. These are the same starts used to investigate the planning problem, so an independent set of goals would be needed to confirm the selected horizon.
+The [seed 42](reacher/planning-42.csv), [seed 0](reacher/planning-0.csv) and [seed 1](reacher/planning-1.csv) records share dataset indices with the original suite. We used these starts to select the planning horizon and a separate set of goals to check the result.
 
 For the [saved initial proposals](reacher/), selecting the lowest `cost_5` instead of the lowest `cost_25` reduced `error_5` on 134 starts, increased it on 12 and selected the same proposal on four. The median maximum joint error after the first five actions fell from 0.499 to 0.230 radians. This measures progress at the first replan only.
 
@@ -117,7 +117,17 @@ On the [2,048 validation frames](reacher/head.csv) the mean maximum joint error 
 python -m experiments.manipulation.lewam_reacher_head --reference lewam --checkpoint lewam-reacher --data reacher.h5 --output reacher
 ```
 
-To compare only the recommended planner and the original 25-action gradient planner on fresh starts, use `--confirm`. Seeds 100, 101 and 102 select 50 windows each. The sampler excludes the earlier evaluation episodes, both joint-head splits and episodes drawn by prior confirmation seeds. The resulting `confirmation.csv` pairs both outcomes and action counts with the same start and goal image hashes. The released checkpoint was trained on this archive, so these starts are independent of the horizon selection experiment only.
+### Reacher confirmation on fresh starts
+
+Five-action gradient planning reached **79 of 150 goals (52.7%)**, up 12 percentage points from 61 of 150 (40.7%) for the original 25-action horizon. The shorter planner solved 39 cases the baseline missed and missed 21 the baseline solved. Both replanned every five actions with a 50-action budget and a 0.05-radian tolerance for each joint.
+
+| Seed | 25 actions | 5 actions |
+| --- | ---: | ---: |
+| 100 | 21/50 | 30/50 |
+| 101 | 19/50 | 24/50 |
+| 102 | 21/50 | 25/50 |
+
+The [paired records](reacher/confirmation.csv) include start and goal image hashes, outcomes and action counts. The 150 distinct episodes exclude all 147 earlier evaluation episodes and all 544 joint-head training and validation episodes. These starts are independent of horizon selection. The released checkpoint was trained on the same archive.
 
 ```bash
 python -m experiments.manipulation.lewam_reacher --confirm --reference lewam --checkpoint lewam-reacher --data reacher.h5 --output reacher
