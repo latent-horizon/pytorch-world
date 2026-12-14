@@ -227,6 +227,8 @@ For T recorded images, `observations` contains upright uint8 agent views of shap
 
 Pass `wrist=True` to `load_libero` for synchronized agent and wrist images. The first three channels are agent RGB and the last three are wrist RGB. In the simulator, `env.render_frame(camera="robot0_eye_in_hand")` reads the wrist view without changing the default camera or stepping the environment.
 
+The original recordings mark the final sample as successful. To train on the first step that solves the task, pass a `success` callback that checks one full simulator state at a time. The loader checks the HDF5 `states` array in order. State `i` precedes action `i`, so the first successful state at index `i` corresponds to image `i - 1`. The loader keeps the first `i` images and assigns reward 1 and termination to the last retained transition. It raises `ValueError` if no transition precedes success. If no stored state satisfies the callback, the loader preserves the recorded labels because the last post-action simulator state is unavailable.
+
 ## RoboCasa
 
 [RoboCasa](https://robocasa.ai) kitchen tasks run behind the same protocol through `RoboCasa`, which steps one upstream robosuite environment per batch lane. Its 50 target tasks are registered as `RoboCasa/<task>`; `RoboCasa(task)` builds any of its 365 tasks.

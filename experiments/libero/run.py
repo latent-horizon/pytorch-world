@@ -3,6 +3,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from torch_world.datasets import load_libero
 from torch_world.datasets.images import resize_images
 from torch_world.evaluation import benchmark
 from torch_world.losses import SIGReg
@@ -10,6 +11,26 @@ from torch_world.models import DreamerV3, LeWAM, RoboJEPA
 from torch_world.models.dreamer import conv_decoder, conv_encoder
 from torch_world.nn import CLSEncoder, PatchTokens
 from torch_world.planning import CEM, RecedingHorizon
+
+
+def load_demos(path, indices, name, env):
+    lane = env.envs[0]
+
+    def success(state):
+        lane.set_state(state)
+        lane.sim.forward()
+        return lane.check_success()
+
+    return [
+        load_libero(
+            path,
+            index,
+            size=112 if name == "robojepa" else 64,
+            wrist=name == "lewam",
+            success=success if name == "dreamerv3" else None,
+        )
+        for index in indices
+    ]
 
 
 def sample_windows(lengths, steps, batch_size, terminal=0):
@@ -52,6 +73,16 @@ def augment(pixels):
     return (pixels * gain).clamp(0, 1)
 
 
+def camera_brightness(pixels):
+    return pixels.unflatten(1, (-1, 3)).mean((0, 2, 3, 4))
+
+
+def camera_gain(pixels, reference):
+    gain = (reference / camera_brightness(pixels).clamp_min(0.01)).clamp(0.5, 1.5)
+    gain = torch.where((reference > 0.01) & ((gain - 1).abs() > 0.1), gain, 1.0)
+    return gain.repeat_interleave(3)[None, :, None, None]
+
+
 def lewam_window(frame, episode, goal):
     future = frame[:, None] + torch.arange(1, 5)
     valid = future <= goal[:, None]
@@ -62,26 +93,25 @@ def lewam_window(frame, episode, goal):
 class SceneGoals:
     def __init__(self, starts, goals, joints=None):
         self.wrist = starts.size(1) == 6
-        features = self._features(starts)
-        self.background = features.mean(0, keepdim=True)
-        self.starts = F.normalize(features - self.background)
+        self.starts = self._features(starts)
+        self.scale = self.starts.std(0, correction=0) + 0.03
         self.joints = joints
         self.goals = goals
         self.reset()
 
     @staticmethod
     def _features(images):
-        features = F.avg_pool2d(images, 4).flatten(2)
-        return (features - features.mean(-1, keepdim=True)).flatten(1)
+        return F.avg_pool2d(images[:, :3], 2).flatten(1)
 
     def reset(self):
         self.selected = None
 
     def __call__(self, current, joints=None):
         if self.selected is None:
-            scores = F.normalize(self._features(current) - self.background) @ self.starts.T
+            distance = (self._features(current)[:, None] - self.starts).abs() / self.scale
+            scores = -distance.mean(-1)
             if self.joints is not None:
-                scores -= 0.1 * (joints[:, None] - self.joints).abs().mean(-1)
+                scores -= 0.001 * (joints[:, None] - self.joints).abs().mean(-1)
             self.selected = self.goals[scores.argmax(-1)]
         return self.selected
 
@@ -149,6 +179,19 @@ class JointRoboJEPA(RoboJEPA):
         return super().rollout(z, actions, states=torch.stack(path, 1))
 
 
+def refine_gripper(model, z, goal, seed, states):
+    grip = seed[..., 6::7].flatten()
+    if (grip == grip[0]).all():
+        return seed
+    offsets = grip.new_tensor([0, -1, 1, -2, 2], dtype=torch.long)
+    indices = torch.arange(len(grip), device=grip.device) + offsets[:, None]
+    variants = seed.repeat(len(offsets), 1, 1)
+    commands = variants[..., 6::7]
+    commands.copy_(grip[indices.clamp(0, len(grip) - 1)].reshape_as(commands))
+    rollout = model.rollout(z.expand(len(offsets), *z.shape[1:]), variants, states=states.expand(len(offsets), -1, -1))
+    return variants[model.cost(rollout, goal).argmin()][None]
+
+
 def refine_arm(model, z, goal, initial_mean, states):
     radius = torch.full_like(initial_mean, 0.08)
     radius[..., 6::7] = 0
@@ -158,8 +201,9 @@ def refine_arm(model, z, goal, initial_mean, states):
 
 
 class DemoPlanner:
-    def __init__(self, states, actions, lengths, cem=None):
+    def __init__(self, states, actions, lengths, cem=None, *, gripper_search=False):
         self.cem = cem
+        self.gripper_search = gripper_search
         histories, plans, poses = [], [], []
         for q, a in zip(states.split(lengths), actions.split([n - 1 for n in lengths]), strict=True):
             t = torch.arange(len(a) - 3)[:, None]
@@ -189,7 +233,10 @@ class DemoPlanner:
         seed = self.controls[ids[best]][None]
         if self.cem is None:
             return seed
-        plan = self.cem(model, z, goal, initial_mean=seed, states=poses[best][None])
+        states = poses[best][None]
+        if self.gripper_search:
+            seed = refine_gripper(model, z, goal, seed, states)
+        plan = self.cem(model, z, goal, initial_mean=seed, states=states)
         refined = seed + (plan - seed).clamp(-0.08, 0.08)
         refined[..., 6::7] = seed[..., 6::7]
         return refined.clamp(-1, 1)
@@ -259,8 +306,8 @@ def build_model(name, actions, backbone, channels=3):
     raise ValueError(f"Unknown model {name}")
 
 
-def train(name, episodes, updates, backbone=None, *, seed=0):
-    return next(train_checkpoints(name, episodes, [updates], backbone, seed=seed))
+def train(name, episodes, updates, backbone=None, *, seed=0, gripper_search=False):
+    return next(train_checkpoints(name, episodes, [updates], backbone, seed=seed, gripper_search=gripper_search))
 
 
 def optimize(model, optimizer, loss):
@@ -275,7 +322,7 @@ def optimize(model, optimizer, loss):
         model.update_target()
 
 
-def train_checkpoints(name, episodes, budgets, backbone=None, *, seed=0):
+def train_checkpoints(name, episodes, budgets, backbone=None, *, seed=0, gripper_search=False):
     torch.manual_seed(seed)
     lengths = torch.tensor([d["observations"].size(1) for d in episodes])
     offsets = lengths.cumsum(0) - lengths
@@ -293,6 +340,7 @@ def train_checkpoints(name, episodes, budgets, backbone=None, *, seed=0):
     model = build_model(name, actions, backbone, channels)
     if name != "bc":
         pixels = torch.cat([d["observations"][0] for d in episodes]).float() / 255
+        model.register_buffer("camera_reference", camera_brightness(pixels[offsets]), persistent=False)
     if name == "robojepa":
         features = torch.cat([model.encode(x[None])[0] for x in pixels.split(32)])
         darker = torch.cat([model.encode(x[None] * 0.7)[0] for x in pixels.split(32)])
@@ -356,7 +404,7 @@ def train_checkpoints(name, episodes, budgets, backbone=None, *, seed=0):
         if name == "robojepa":
             targets = (
                 Waypoints(features.split(lengths.tolist())),
-                DemoPlanner(states, actions, lengths.tolist(), refine_arm),
+                DemoPlanner(states, actions, lengths.tolist(), refine_arm, gripper_search=gripper_search),
             )
         elif name == "lewam":
             with torch.no_grad():
@@ -384,6 +432,7 @@ class Policy(RecedingHorizon):
         super().reset()
         self.history = []
         self.actions = []
+        self.gain = None
         if isinstance(self.model, RoboJEPA):
             self.waypoints.reset()
         if isinstance(self.targets, SceneGoals):
@@ -408,7 +457,12 @@ class Policy(RecedingHorizon):
         if isinstance(self.targets, SceneGoals) and self.targets.wrist:
             wrist = resize(self.env.render_frame(camera="robot0_eye_in_hand"))
             pixels = torch.cat([pixels, wrist], 1)
-        return pixels.float() / 255, q
+        pixels = pixels.float() / 255
+        if hasattr(self.model, "camera_reference"):
+            if self.gain is None:
+                self.gain = camera_gain(pixels, self.model.camera_reference)
+            pixels = (pixels * self.gain).clamp(0, 1)
+        return pixels, q
 
     def dreamer_action(self, obs, sample=False):
         self.history = (self.history + [obs])[-3:]
@@ -536,7 +590,6 @@ def main():
     import csv
     from pathlib import Path
 
-    from torch_world.datasets import load_libero
     from torch_world.envs import make
 
     parser = argparse.ArgumentParser()
@@ -546,8 +599,11 @@ def main():
     parser.add_argument("--updates", nargs="+", type=int, default=[400])
     parser.add_argument("--training-seeds", nargs="+", type=int, default=[0])
     parser.add_argument("--demos", type=int, choices=(16, 32), default=16)
+    parser.add_argument("--gripper-search", action="store_true")
     parser.add_argument("--online-updates-per-episode", type=int, default=0)
     args = parser.parse_args()
+    if args.gripper_search and args.model != "robojepa":
+        parser.error("Gripper search is only available for RoboJEPA")
     if args.online_updates_per_episode < 0 or (args.online_updates_per_episode and args.model != "dreamerv3"):
         parser.error("Online updates must be nonnegative and are only available for DreamerV3")
     with Path(__file__).with_name("results.csv").open() as file:
@@ -562,12 +618,14 @@ def main():
         if indices is None:
             parser.error("The 32-demo selection is available only for the ten pilot tasks")
     size = 112 if args.model == "robojepa" else 64
-    episodes = [load_libero(args.dataset, int(i), size=size, wrist=args.model == "lewam") for i in indices.split()]
     backbone = torch.hub.load("facebookresearch/dinov2", "dinov2_vits14") if args.model == "robojepa" else None
     seeds = [int(s) for s in row["seeds"].split()]
     with make(args.task, render_size=size, max_episode_steps=int(row["cap"])) as env:
+        episodes = load_demos(args.dataset, map(int, indices.split()), args.model, env)
         for seed in [0] if args.model == "nearest" else args.training_seeds:
-            for model, targets, losses in train_checkpoints(args.model, episodes, args.updates, backbone, seed=seed):
+            for model, targets, losses in train_checkpoints(
+                args.model, episodes, args.updates, backbone, seed=seed, gripper_search=args.gripper_search
+            ):
                 scores = evaluate(env, model, targets, seeds)
                 loss = f"loss={losses[-1]:.5f} " if losses else ""
                 print(

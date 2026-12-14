@@ -616,3 +616,98 @@ def test_libero_multiseed_records_match_pilot():
             steps = int(row[f"{name}_steps"])
             assert 0 < steps <= int(row["cap"])
             assert row[name] == "1" or steps == int(row["cap"])
+
+
+def test_libero_first_success_matches_post_action_frame(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    from torch_world.datasets import load_libero
+
+    path = tmp_path / "demo.hdf5"
+    with h5py.File(path, "w") as file:
+        demo = file.create_group("data/demo_0")
+        demo["states"] = np.arange(6)[:, None]
+        demo["obs/agentview_rgb"] = np.zeros((6, 2, 2, 3), dtype=np.uint8)
+        demo["obs/joint_states"] = np.arange(1, 7)[:, None]
+        demo["obs/gripper_states"] = np.zeros((6, 2))
+        demo["actions"] = np.arange(6)[:, None]
+        demo["rewards"] = demo["dones"] = [0, 0, 0, 0, 0, 1]
+
+    data = load_libero(path, 0, size=2, success=lambda state: state[0] in (3, 5))
+    assert data["observations"].shape[1] == 3
+    assert data["states"][0, :, 0].tolist() == [1, 2, 3]
+    assert data["actions"][0, :, 0].tolist() == [1, 2]
+    assert data["rewards"].tolist() == [[0, 1]]
+    assert data["terminated"].tolist() == [[False, True]]
+    original = load_libero(path, 0, size=2, success=lambda state: False)
+    assert original["rewards"].tolist() == [[0, 0, 0, 0, 1]]
+
+
+def test_libero_gripper_timing_can_change_without_moving_arm():
+    from experiments.libero.run import DemoPlanner
+
+    class Model:
+        def rollout(self, z, actions, states):
+            return actions
+
+        def cost(self, rollout, goal):
+            return (rollout[:, 0, 6::7] - goal).square().sum(1)
+
+    controls = torch.zeros(4, 7)
+    controls[:, 6] = 1
+    controls[:3, 6] = -1
+
+    def refine(model, z, goal, initial_mean, states):
+        return initial_mean
+
+    planner = DemoPlanner(torch.arange(5.0)[:, None], controls, [5], refine)
+    goal = torch.tensor([-1.0, -1.0, 1.0, 1.0])
+    args = Model(), torch.zeros(1, 1, 1), goal, torch.zeros(1, 3, 1)
+    torch.testing.assert_close(planner(*args)[0, 0, 6::7], controls[:, 6])
+    planner.gripper_search = True
+    plan = planner(*args)
+    torch.testing.assert_close(plan[0, 0, 6::7], goal)
+    assert not plan.reshape(16, 7)[:, :6].any()
+
+
+def test_libero_goal_match_prioritizes_scene_over_wrist_motion():
+    from experiments.libero.run import SceneGoals
+
+    starts = torch.zeros(2, 6, 64, 64)
+    starts[0, :3, 10:14, 10:14] = 1
+    starts[1, :3, 10:14, 20:24] = 1
+    starts[1, 3:, :32] = 1
+    current = torch.cat([starts[:1, :3], starts[1:, 3:]], 1)
+    goals = SceneGoals(starts, torch.arange(2))
+    assert goals(current).item() == 0
+
+
+def test_libero_exposure_matches_each_camera_separately():
+    from experiments.libero.run import camera_gain
+
+    live = torch.full((1, 6, 8, 8), 0.4)
+    recorded = torch.tensor([0.6, 0.41])
+    corrected = live * camera_gain(live, recorded)
+    torch.testing.assert_close(corrected[:, :3], torch.full_like(live[:, :3], 0.6))
+    torch.testing.assert_close(corrected[:, 3:], live[:, 3:])
+
+
+def test_libero_timing_comparison_uses_paired_starts():
+    import csv
+    from pathlib import Path
+
+    folder = Path(__file__).resolve().parents[1] / "experiments" / "libero"
+    with (folder / "multiseed.csv").open() as file:
+        starts = {(r["task"], r["seed"]): r for r in csv.DictReader(file)}
+    with (folder / "timing.csv").open() as file:
+        for row in csv.DictReader(file):
+            reference = starts.pop((row["task"], row["seed"]))
+            assert all(row[key] == reference[key] for key in ("index", "start", "settled", "cap", "demos"))
+            for name in ("lewam", "robojepa", "dreamerv3", "dreamerv3_online"):
+                variants = ("control", "combined") if name == "dreamerv3_online" else ("control", "policy", "combined")
+                for variant in variants:
+                    key = f"{name}_{variant}"
+                    assert row[key] in {"0", "1"}
+                    length = int(row[f"{key}_steps"])
+                    assert 0 < length <= int(row["cap"])
+                    assert row[key] == "1" or length == int(row["cap"])
+    assert not starts

@@ -2,6 +2,28 @@
 
 This experiment trains a separate policy per task and evaluates all five policies from the same three saved starts. Each row of [results.csv](results.csv) gives the step limit, reset seeds, training demonstration indices and count of successful starts per model. The benchmark counts a start once if LIBERO reports success during an active step, including the last allowed step.
 
+## First success, gripper timing and camera calibration
+
+[timing.csv](timing.csv) compares fresh controls with the changes below on the same ten tasks, 32 demonstrations per task and 30 starts as [multiseed.csv](multiseed.csv). Each row records the reset and settled hashes, demonstration IDs, outcomes and episode lengths. This run uses training seed 0, 2,000 updates per task and PyTorch 2.8 on Modal CPUs with two Torch threads. A single success moves the rate by 3.3 percentage points.
+
+- **DreamerV3** checks LIBERO’s task predicate on the saved simulator states and stops the demonstration at first success. The last retained action gets reward 1 and ends the episode. This applies to offline training and demonstration replay during online training. All 320 demonstrations reached success before the recorded label, by a median of 11 actions. The control trains separately on the original labels.
+- **RoboJEPA** scores the selected demonstration plan with the original gripper sequence and shifts of one or two actions in either direction. It holds the endpoint commands when shifting. CEM then refines the arm while keeping the winning gripper commands fixed. The control keeps the original timing.
+- **LeWAM** selects a goal by matching pooled agent images at 32 × 32. It divides absolute pixel differences by the training starts’ pixel standard deviation plus 0.03 and adds a small joint-distance penalty. Both cameras still condition action prediction. The control uses the previous two-camera cosine similarity.
+- **Camera calibration** compares each live camera’s mean brightness at reset with that camera’s training starts. A ratio more than 10% from one sets an episode-wide gain bounded to [0.5, 1.5]. This changes only the policy input.
+
+The `control` columns use the previous behavior at `d56c527`. The `policy` columns apply the model-specific change alone. The `combined` columns also apply camera calibration. LeWAM and RoboJEPA reuse the same trained weights across variants. Both online DreamerV3 runs add 150 updates using three separate training starts. The online comparison does not isolate calibration from reward timing.
+
+| Policy | Fresh control | Policy change alone | With calibration | Gained / lost vs control |
+| --- | ---: | ---: | ---: | ---: |
+| LeWAM | 14/30 | 14/30 | 14/30 | 0 / 0 |
+| RoboJEPA | 11/30 | 9/30 | 9/30 | 0 / 2 |
+| DreamerV3 | 8/30 | 6/30 | 6/30 | 2 / 4 |
+| DreamerV3 after online training | 6/30 | — | 9/30 | 5 / 2 |
+
+Camera calibration changed no offline success flags. Only online DreamerV3 gained successes overall. RoboJEPA’s fresh control solved two fewer starts than training seed 0 in the earlier run, so compare variants within this run. Gripper search is opt-in because it lost two starts with the same weights. The combination of fixed gripper timing and calibration was not measured separately.
+
+To run the combined variants, use `--demos 32 --training-seeds 0 --updates 2000`. Add `--gripper-search` for RoboJEPA and `--online-updates-per-episode 50` for the online DreamerV3 comparison.
+
 ## Three training seeds and 32 demonstrations
 
 This run uses the same ten tasks and 30 starts as the training budget pilot. Each task keeps its original 16 demonstrations and adds the next 16 eligible recordings under the same exclusion rule. [multiseed.csv](multiseed.csv) lists the indices, start hashes, successes and episode lengths. The suffix on each model column identifies the training seed. The `seed` field identifies the evaluation reset.
@@ -87,7 +109,7 @@ Choose `lewam`, `robojepa`, `dreamerv3`, `bc` or `nearest`. RoboJEPA downloads D
 
 ## Full benchmark protocol
 
-LIBERO records the camera and robot joints after an action. The loader keeps all frames and discards the first control, reward and done flag. Every sampled transition stays inside its demonstration. Demo 8 is reserved for diagnostics. The training list excludes demos whose initial state is closest in Euclidean distance to one of the evaluation starts among LIBERO's saved states. This is an approximate filter because the recording starts after the simulator settles.
+LIBERO records the camera and robot joints after an action. The original full benchmark kept all frames and discarded the first control, reward and done flag. Every sampled transition stays inside its demonstration. Demo 8 is reserved for diagnostics. The training list excludes demos whose initial state is closest in Euclidean distance to one of the evaluation starts among LIBERO's saved states. This is an approximate filter because the recording starts after the simulator settles.
 
 All five policies use the same 16 demonstrations and the same nine joint and gripper positions, standardized using training data. LeWAM, RoboJEPA and both controls use three observations spaced four steps apart. The controls and retrieval planner repeat the first observation when history is missing. The three world models also receive 64 × 64 agent-view images. To simulate lighting variation, LeWAM and DreamerV3 multiply all images in a training window by the same random factor between 0.7 and 1.15, clipping to [0, 1]. Evaluation uses unmodified images.
 
