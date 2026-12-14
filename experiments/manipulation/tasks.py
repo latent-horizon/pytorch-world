@@ -120,7 +120,7 @@ def expert(env, seed):
         yield from panda_actions(env)
 
 
-def demonstrate(env, seed, *, training=False):
+def demonstrate(env, seed, *, training=False, first_hit=False):
     if env.spec.id == PUSH_T:
         generator = torch.Generator().manual_seed(seed)
         demo = env.world.collect(26, noise=0, generator=generator)
@@ -131,6 +131,13 @@ def demonstrate(env, seed, *, training=False):
         actions = demo["actions"][0, :-1]
         if training:
             states = demo["states"][:, 1:]
+            if first_hit:
+                success = env.success(states, goal)[0]
+                end = success.nonzero()[0, 0].item() + 1
+                position = (states[0, :end, :4] - goal[0, :4]).norm(dim=-1) / env.world.radius
+                angle = env.world.angle(states[:, :end], goal)[0] / env.world.max_angle
+                rewards = success[:end].float() + (1 + position + angle).reciprocal()
+                return pixels[: end + 1], actions[:end], rewards
             rewards = -env.distance(states, goal)[0] - 0.001 * actions.square().sum(-1)
             return pixels, actions, rewards
         return pixels, actions, (start, goal, pixels[0])

@@ -6,6 +6,21 @@ from torch_world.evaluation import goal_policy
 from torch_world.models import DreamerV3, LeWAM
 from torch_world.planning import CEM
 
+GOAL_HORIZON = 10
+
+
+def visual_input(pixels):
+    mean = pixels.new_tensor([0.485, 0.456, 0.406], dtype=torch.float32)[:, None, None]
+    std = pixels.new_tensor([0.229, 0.224, 0.225], dtype=torch.float32)[:, None, None]
+    return (pixels.float() / 255 - mean) / std
+
+
+def check_features(features):
+    spread = features.std(0, correction=0).mean().item()
+    if not 1e-3 < spread < float("inf"):
+        raise RuntimeError(f"LeWAM feature collapse: mean latent std={spread}")
+    return spread
+
 
 def conditioned(pixels, goal):
     return torch.cat([pixels, goal[:, None].expand_as(pixels)], 2).float() / 255
@@ -16,19 +31,25 @@ def train_actor(model, data, batches):
     for indices in batches:
         pixels, actions, goal = data.batch(indices)
         rewards, terminated = data.outcomes(indices)
-        loss = model(conditioned(pixels, goal), actions, rewards, terminated)["loss"]
-        optimizer.zero_grad(set_to_none=True)
-        loss.backward()
-        norms = model.clip_grad_norm()
-        if not torch.isfinite(torch.stack([loss, *norms])).all():
-            raise RuntimeError("Nonfinite DreamerV3 update")
-        optimizer.step()
-        model.update_target()
+        loss = actor_update(model, optimizer, conditioned(pixels, goal), actions, rewards, terminated)
+    return loss
+
+
+def actor_update(model, optimizer, pixels, actions, rewards, terminated):
+    loss = model(pixels, actions, rewards, terminated)["loss"]
+    optimizer.zero_grad(set_to_none=True)
+    loss.backward()
+    norms = model.clip_grad_norm()
+    if not torch.isfinite(torch.stack([loss, *norms])).all():
+        raise RuntimeError("Nonfinite DreamerV3 update")
+    optimizer.step()
+    model.update_target()
     return loss.item()
 
 
 class Controller:
-    def __init__(self, model, action_dim):
+    def __init__(self, model, action_dim, goal_steps=GOAL_HORIZON):
+        self.goal_steps = goal_steps
         self.model = model
         self.action_dim = action_dim
 
@@ -49,11 +70,26 @@ class Controller:
 
         generator = torch.Generator(device=goal.device).manual_seed(seed)
         if isinstance(model, LeWAM):
-            target = model.encode(goal[:, None].float() / 255)[:, 0]
+            target = model.encode(visual_input(goal[:, None]))[:, 0]
+            previous = None
+            remaining = self.goal_steps
 
             def sample(pixels):
-                history = model.encode(pixels[:, None].float() / 255)
-                return model.sample_actions(history, target, generator=generator)
+                nonlocal previous, remaining
+                current = model.encode(visual_input(pixels[:, None]))
+                pad = torch.zeros(len(goal), 2, device=goal.device, dtype=torch.bool)
+                pad[:, 0] = previous is None
+                history = torch.cat([torch.zeros_like(current) if previous is None else previous, current], 1)
+                previous = current
+                actions = model.sample_actions(
+                    history,
+                    target,
+                    history_pad=pad,
+                    remaining=current.new_full((len(goal),), remaining / GOAL_HORIZON),
+                    generator=generator,
+                )
+                remaining = max(1, remaining - 1)
+                return actions[:, : model.frameskip]
 
             return sample
 

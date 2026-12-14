@@ -1,8 +1,34 @@
 # Visual planning on five control and manipulation tasks
 
-Two offline pilots use 100 demonstrations, one training seed and 100 held-out starts per task. The first asks whether a learned dynamics model can improve on image retrieval. The second gives each model its own way to choose actions. Both measure success within the same task limits. These small runs cannot establish a ranking of the original agents at paper scale.
+The three offline pilots use 100 demonstrations, one training seed and 100 held-out starts per task. Each model gets 1,000 updates. The release check and online DreamerV3 experiment use different data and appear separately.
 
-## Model-specific control
+## Corrected control
+
+[Results by seed](corrected.csv) include the six policies on each case. Success counts use the first hit before or on the final allowed action. BC means behavior cloning.
+
+| Task | LeWAM | RoboJEPA | DreamerV3 | BC | Nearest | Zero |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reacher Easy | 73 | 31 | 55 | 61 | 67 | 0 |
+| Push-T | 7 | 2 | 0 | 1 | 0 | 0 |
+| PushCube | 66 | 1 | 0 | 94 | 80 | 0 |
+| PickCube | 3 | 0 | 0 | 1 | 0 | 0 |
+| OGBench Cube | 16 | 0 | 0 | 37 | 42 | 0 |
+
+The previous and corrected runs have matching start and goal hashes on 400 cases. OGBench retained the same seeds, task IDs and reference lengths, but both RGB hashes changed on all 100 cases. Compare OGBench only at the aggregate level. All six policies within the corrected run share the same start and goal images for every case.
+
+The accepted training seeds match the previous control pilot. All policies now stop Push-T training trajectories at the first hit of the recorded frame-25 goal. This removes 208 windows, leaving 1,992. Each demonstration ends with the observed successful image. Dreamer receives a bonus of one on success. Every step also earns `1 / (1 + position_error / 0.02 + angle_error / (π / 9))`. Position error includes the pusher and block in meters. Episode records still report the simulator reward. The other four tasks retain their data and rewards.
+
+- **LeWAM** uses the ResNet spatial encoder, BatchNorm projector, ImageNet normalization and sampled future goals. Two history images are four actions apart. It predicts eight actions and the next strided image, masks unavailable history and tail actions, and executes four actions per plan. The initial goal countdown uses the median training length in whole chunks, capped at ten. Training uses a learning rate of 0.00015. The feature check rejects mean per-coordinate standard deviation at or below 0.001. The five runs measured 0.74 to 1.00 on sampled training images.
+- **RoboJEPA** uses two-step rollouts from randomly chosen valid prefixes. The second prediction contributes the autoregressive loss, with feedback detached. The frozen DINOv2 encoder, small predictor and CEM budget are unchanged.
+- **DreamerV3** keeps the offline actor and critic settings below. Only Push-T changes its training targets.
+
+## Separate evaluation protocols
+
+**Released LeWAM on Push-T** reached 85 of 100 goals. [Episode records](released.csv) use one sampled window from each of the first 100 episodes of the [authors’ dataset](https://huggingface.co/datasets/LeWAM/lewam-pusht). These episodes share an initial pose. The median block displacement in these windows was 4.3 pixels, compared with 100 pixels for the pilot. The release check uses the [published weights](https://huggingface.co/LeWAM/lewam-pusht), 224 × 224 images, Pymunk, a 25-step goal offset and a 50-action limit. It executes five actions at a time without planner refinement. The seeds in this table control policy sampling and simulator reset. The dataset index identifies the actual start.
+
+**Online DreamerV3 on Reacher** trained from scratch on 100 episodes of 100 actions without demonstrations or goal images. It samples latent states and actions, uses the score-function actor loss and trains on four 64-transition replay sequences per update. The ten updates after each episode total 1,000. Time limits preserve bootstrapping. [Evaluation](online.csv) uses the same first-positive-reward metric and 100 held-out cases as offline Reacher. It reached the target in 41 cases.
+
+## Previous model-specific control
 
 Successes per 100 held-out starts. BC denotes behavior cloning.
 
@@ -14,11 +40,11 @@ Successes per 100 held-out starts. BC denotes behavior cloning.
 | PickCube | 0 | 0 | 0 | 0 | 0 | 0 |
 | OGBench Cube | 0 | 0 | 0 | 36 | 42 | 0 |
 
-The new policies generally scored lower. On PushCube, LeWAM gained six successes and lost one compared with its original planner. DreamerV3 lost all 31 previous successes. These runs changed action selection and training for DreamerV3, so the differences do not isolate the effect of the numerical fix.
+The previous control policies generally scored lower than retrieval. On PushCube, LeWAM gained six successes and lost one compared with its original planner. DreamerV3 lost all 31 previous successes. These runs changed action selection and training for DreamerV3, so the differences do not isolate the effect of the numerical fix.
 
 The initial and goal image hashes matched the original run for all 400 cases outside OGBench. For OGBench the seeds, task IDs and reference lengths matched, but the RGB hashes differed on all 100 cases. Compare its two runs only at the aggregate level. All six policies within each run shared identical case hashes.
 
-The `--control` run uses the same training seeds, minibatch sampler, goal generation and action limits as the retrieval pilot. The accepted training seeds and window counts matched on every task. All three models choose actions independently of the retrieval pool. The three baselines run again on the same cases. [Control episode records](control.csv) use the same columns as the [original records](episodes.csv).
+The previous control run used the same training seeds, minibatch sampler, goal generation and action limits as the retrieval pilot. The accepted training seeds and window counts matched on every task. All three models choose actions independently of the retrieval pool. The three baselines run again on the same cases. [Control episode records](control.csv) use the same columns as the [original records](episodes.csv).
 
 - **LeWAM** encodes the current and goal frames, samples four actions from its learned flow with eight integration steps and executes the chunk. It resamples after four actions unless the episode has ended.
 - **RoboJEPA** uses the frozen DINOv2 encoder from the first run. It plans with up to three consecutive observations and the actions between them. Three CEM iterations each sample 32 two-action plans and keep six elites. It executes one action before replanning. The maximum context and planning horizon together fit the four-transition training window.
@@ -87,7 +113,14 @@ Use Python 3.11 with the repository installed. Install the relevant simulator ex
 
 ```bash
 python -m experiments.manipulation.run DMControl/reacher-easy --output reacher.csv
-python -m experiments.manipulation.run DMControl/reacher-easy --control --output reacher-control.csv
+python -m experiments.manipulation.run DMControl/reacher-easy --control --output reacher-corrected.csv
+python -m experiments.manipulation.online --device cuda --output online.csv
+```
+
+The current `--control` flag runs the corrected comparison. For the earlier control results, use revision `12f4cb1`. The released Push-T check additionally requires stable-worldmodel 0.1.1, h5py, the [uncompressed dataset](https://github.com/MinghaoFu/lewam/blob/85f014f2c7b503dedd2cb2cd195ce573b1c7737a/docs/DATA.md), a local checkpoint folder containing `lewam_best.pt` and `lewam_config.json`, and a trusted checkout of [LeWAM](https://github.com/MinghaoFu/lewam/tree/85f014f2c7b503dedd2cb2cd195ce573b1c7737a). The reference loader executes selected definitions from that checkout.
+
+```bash
+python -m experiments.manipulation.released --data pusht.h5 --checkpoint lewam-pusht --reference lewam --output released.csv
 ```
 
 A small end-to-end check uses `--demos 5 --starts 5 --updates 1`. ManiSkill uses CPU physics and requires a working Vulkan renderer. Use `--device cuda` for training on a GPU. The control runs used Modal T4 GPUs, OSMesa for Reacher, EGL for Push-T and OGBench, and Vulkan for ManiSkill. The original Reacher run trained on CPU.

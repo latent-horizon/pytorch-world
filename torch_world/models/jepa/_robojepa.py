@@ -148,10 +148,16 @@ class RoboJEPA(WorldModel):
             raise ValueError("Expected one action per transition and an optional final padding action")
         tf = self.predict(z[:, :-1], actions[:, :steps], None if states is None else states[:, :-1], embodiment)
         tf_loss = (tf - z[:, 1:]).abs().mean()
-        ar = torch.cat([z[:, :1], tf[:, :1]], dim=1)
         horizon = min(steps, self.rollout_steps)
-        for n in range(1, horizon):
-            s = None if states is None else states[:, : n + 1]
-            ar = torch.cat([ar, self.predict(ar, actions[:, : n + 1], s, embodiment)[:, -1:]], dim=1)
-        ar_loss = (ar[:, 1:] - z[:, 1 : horizon + 1]).abs().mean()
+        if horizon == 1:
+            return {"loss": tf_loss, "tf_loss": tf_loss, "rollout_loss": tf_loss.detach()}
+        start = torch.randint(steps - horizon + 1, ()).item() if self.training and steps > horizon else 0
+        ar = torch.cat([z[:, : start + 1], tf[:, start : start + 1].detach()], dim=1)
+        errors = []
+        for t in range(start + 1, start + horizon):
+            s = None if states is None else states[:, : t + 1]
+            prediction = self.predict(ar, actions[:, : t + 1], s, embodiment)[:, -1:]
+            errors.append((prediction - z[:, t + 1 : t + 2]).abs().mean())
+            ar = torch.cat([ar, prediction.detach()], dim=1)
+        ar_loss = torch.stack(errors).mean()
         return {"loss": tf_loss + ar_loss, "tf_loss": tf_loss, "rollout_loss": ar_loss}

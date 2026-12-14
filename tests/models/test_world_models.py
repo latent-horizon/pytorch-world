@@ -158,6 +158,7 @@ def test_robojepa_short_window_rolls_only_available_transitions():
     states = torch.randn(2, 2, 2)
     losses = model(z, actions, states)
     torch.testing.assert_close(losses["tf_loss"], losses["rollout_loss"])
+    torch.testing.assert_close(losses["loss"], losses["tf_loss"])
     with pytest.raises(ValueError, match="transition"):
         model(z, actions[:, :0], states)
     with pytest.raises(ValueError, match="transition"):
@@ -167,3 +168,37 @@ def test_robojepa_short_window_rolls_only_available_transitions():
 def test_robojepa_rejects_empty_rollout():
     with pytest.raises(ValueError, match="rollout_steps"):
         robojepa(rollout_steps=0)
+
+
+def test_robojepa_rollout_supervises_only_later_targets_and_stops_feedback_gradients(monkeypatch):
+    model = robojepa(rollout_steps=3).eval()
+    z = torch.randn(1, 4, 2, 3, 3, 16)
+    calls = []
+
+    def predict(history, *args):
+        result = torch.full_like(history, 10.0 * (len(calls) + 1), requires_grad=True)
+        calls.append((history, result))
+        return result
+
+    monkeypatch.setattr(model, "predict", predict)
+    out = model(z, torch.zeros(1, 3, 3))
+    torch.testing.assert_close(out["rollout_loss"], torch.tensor(25.0))
+    assert all(not history.requires_grad for history, _ in calls[1:])
+    out["rollout_loss"].backward()
+    assert calls[0][1].grad is None
+
+
+def test_robojepa_samples_valid_rollout_prefixes(monkeypatch):
+    model = robojepa(rollout_steps=2)
+    lengths = []
+
+    def predict(history, *args):
+        lengths.append(history.size(1))
+        return history
+
+    monkeypatch.setattr(model, "predict", predict)
+    with torch.random.fork_rng():
+        torch.manual_seed(0)
+        for _ in range(20):
+            model(torch.randn(1, 5, 2, 3, 3, 16), torch.zeros(1, 4, 3))
+    assert set(lengths[1::2]) == {2, 3, 4}

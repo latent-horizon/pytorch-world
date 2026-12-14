@@ -204,7 +204,7 @@ def test_push_t_pairs_tolerate_only_one_rgb_level_at_the_same_pose(monkeypatch):
             reset(env, 21, start)
 
 
-@pytest.mark.parametrize("filename", ["episodes.csv", "control.csv"])
+@pytest.mark.parametrize("filename", ["episodes.csv", "control.csv", "corrected.csv"])
 def test_manipulation_pilot_records_all_paired_episodes(filename):
     import csv
     import math
@@ -302,3 +302,139 @@ def test_push_t_control_uses_same_demonstration_and_native_rewards():
             env.step(action[None])
             observed.append(env.transition.reward.item())
         torch.testing.assert_close(rewards, torch.tensor(observed))
+
+
+def test_control_push_t_ends_at_first_hit_and_rewards_full_pose():
+    pytest.importorskip("mujoco")
+    from experiments.manipulation.tasks import PUSH_T, demonstrate, environment, reset
+
+    with environment(PUSH_T) as env:
+        frames, actions, start = demonstrate(env, 10008)
+        reset(env, 10008, start)
+        for step, action in enumerate(actions, start=1):
+            env.step(action[None])
+            if env.transition.success.item():
+                break
+        assert step < len(actions)
+        pixels, controls, rewards = demonstrate(env, 10008, training=True, first_hit=True)
+        assert torch.equal(pixels, frames[: step + 1]) and torch.equal(controls, actions[:step])
+        assert len(rewards) == step and rewards[-1] > 1 and (rewards[:-1] < 1).all()
+
+
+def test_control_lewam_windows_mask_history_and_tail_within_episode():
+    from experiments.manipulation.run import Windows
+
+    def demo(start, length):
+        frames = torch.arange(start, start + length + 1)
+        return frames[:, None, None, None].expand(-1, 3, 4, 4).byte(), frames[:-1, None].float()
+
+    data = Windows([demo(0, 8), demo(100, 5)])
+    with torch.random.fork_rng():
+        torch.manual_seed(0)
+        batch = data.lewam_batch(torch.tensor([0, 4, 5, 6]))
+    assert batch["history_pad"].tolist() == [[True, False], [False, False], [True, False], [True, False]]
+    assert batch["action_valid"].sum(1).tolist() == [8, 4, 5, 4]
+    assert batch["actions"][2, :5, 0].tolist() == list(range(100, 105))
+    assert batch["remaining"].tolist() == pytest.approx([0.2, 0.1, 0.1, 0.1])
+    assert batch["actions"][~batch["action_valid"]].eq(0).all()
+    torch.testing.assert_close(batch["goal_pixels"][1:], batch["future_pixels"][1:, 0])
+
+
+def test_control_lewam_detects_collapsed_features():
+    from experiments.manipulation.control import check_features
+
+    with pytest.raises(RuntimeError, match="collapse"):
+        check_features(torch.ones(32, 64))
+    check_features(torch.randn(32, 64))
+
+
+def test_online_reacher_replay_preserves_time_limits_and_transitions():
+    from experiments.manipulation.online import replay_batch
+
+    replay = []
+    for first in (0, 100):
+        steps = torch.arange(first, first + 66)
+        replay.append((steps[:, None].byte(), steps[:-1, None].float(), steps[1:].float(), torch.zeros(65).bool()))
+    pixels, actions, rewards, terminated = replay_batch(replay, torch.Generator().manual_seed(0))
+    assert pixels.shape == (4, 65, 1)
+    torch.testing.assert_close(pixels[:, :-1] * 255, actions)
+    torch.testing.assert_close(pixels[:, 1:, 0] * 255, rewards)
+    assert not terminated.any()
+
+
+def test_online_reacher_ignores_goal_and_resets_state():
+    from experiments.manipulation.online import OnlineController
+    from torch_world.models import DreamerV3
+
+    model = DreamerV3(2, cnn_depth=4, deter_dim=32, hidden_dim=32, stoch=4, classes=4, sample=True)
+    policy = OnlineController(model.eval(), 2)
+    image = torch.zeros(1, 3, 64, 64, dtype=torch.uint8)
+    with torch.no_grad():
+        step = policy.episode(image, 12)
+        first = step(image)
+        step(image)
+        again = policy.episode(image + 255, 12)(image)
+    torch.testing.assert_close(first, again)
+
+
+def test_released_push_t_uses_recorded_goal_and_stops_inside_plan():
+    from experiments.manipulation.released import evaluate_case
+
+    class Simulator:
+        def reset(self, *, seed, options):
+            self.count = 0
+            assert seed == 8 and options["goal_state"] == 25 and options["state"] == 0
+
+        def render(self):
+            return torch.zeros(4, 4, 3, dtype=torch.uint8).numpy()
+
+        def step(self, action):
+            self.count += 1
+            return {}, -1, self.count == 7, False, {}
+
+    class Policy:
+        def episode(self, goal, seed):
+            assert seed == 8 and goal.shape == (1, 3, 4, 4) and goal.eq(255).all()
+            return lambda obs: torch.zeros(1, 5, 2)
+
+    image = torch.full((4, 4, 3), 255, dtype=torch.uint8).numpy()
+    result = evaluate_case(Simulator(), Policy(), 8, 0, 25, image)
+    assert result["success"] == 1 and result["steps"] == 7
+
+
+def test_released_push_t_records_distinct_dataset_windows():
+    import csv
+    from pathlib import Path
+
+    path = Path(__file__).parents[1] / "experiments/manipulation/released.csv"
+    with path.open() as file:
+        rows = list(csv.DictReader(file))
+    assert [int(row["episode"]) for row in rows] == list(range(100))
+    assert len({row["index"] for row in rows}) == 100
+    assert len({(row["start"], row["goal"]) for row in rows}) == 100
+    for row in rows:
+        assert int(row["success"]) in (0, 1)
+        assert 1 <= int(row["steps"]) <= 50
+        if not int(row["success"]):
+            assert int(row["steps"]) == 50
+
+
+def test_online_reacher_evaluation_matches_offline_starts():
+    import csv
+    from pathlib import Path
+
+    from experiments.manipulation.tasks import REACH, TASKS
+
+    root = Path(__file__).parents[1] / "experiments/manipulation"
+    with (root / "corrected.csv").open() as file:
+        offline = {row["seed"]: row for row in csv.DictReader(file) if row["task"] == REACH}
+    with (root / "online.csv").open() as file:
+        rows = list(csv.DictReader(file))
+    assert len(rows) == 100 and {row["seed"] for row in rows} == set(offline)
+    for row in rows:
+        match = offline[row["seed"]]
+        assert all(row[key] == match[key] for key in ("task", "start", "goal", "reference_steps"))
+        success = int(row["dreamerv3_online_success"])
+        steps = int(row["dreamerv3_online_steps"])
+        assert success in (0, 1) and float(row["dreamerv3_online_reward"]) == success
+        assert 1 <= steps <= TASKS[REACH] and (success or steps == TASKS[REACH])
