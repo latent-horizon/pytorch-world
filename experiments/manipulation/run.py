@@ -1,4 +1,5 @@
 import argparse
+import copy
 import csv
 import hashlib
 from pathlib import Path
@@ -14,6 +15,7 @@ from torch_world.models import DreamerV3, LeWAM, RoboJEPA
 from torch_world.models.jepa import LeWAMEncoder
 from torch_world.nn import CLSEncoder, PatchTokens, VideoTokens
 from torch_world.utils import fit
+from torch_world.utils.batchnorm import recompute_batchnorm
 
 CHUNK = 4
 POLICIES = ("zero", "nearest", "bc", "lewam", "robojepa", "dreamerv3")
@@ -184,7 +186,7 @@ def build(name, actions, backbone, *, control=False, chunk=CHUNK):
     raise ValueError(name)
 
 
-def train(name, data, updates, backbone=None, *, control=False, seed=0):
+def train(name, data, updates, backbone=None, *, control=False, seed=0, checkpoints=None):
     torch.manual_seed(seed)
     device = data.pixels.device
     model = build(name, data.actions.cpu(), backbone, control=control, chunk=data.chunk).to(device)
@@ -209,7 +211,27 @@ def train(name, data, updates, backbone=None, *, control=False, seed=0):
         loss = train_actor(model, data, batches)
         return Controller(model.eval(), data.actions.size(-1)), loss
     sampled = control and name == "lewam"
-    log = fit(model, batches, epochs=1, clip=1.0, inputs=inputs, lr=1.5e-4 if sampled else 5e-4)
+    completed = 0
+
+    def save_step():
+        nonlocal completed
+        completed += 1
+        if completed in checkpoints:
+            with torch.random.fork_rng(devices=[device] if device.type == "cuda" else []):
+                snapshot = copy.deepcopy(model)
+                recompute_batchnorm(snapshot, batches[: min(50, completed)], lambda indices: snapshot(*inputs(indices)))
+                torch.save(snapshot.state_dict(), checkpoints[completed])
+            print(f"model={name} step={completed} checkpoint={checkpoints[completed]}", flush=True)
+
+    log = fit(
+        model,
+        batches,
+        epochs=1,
+        clip=1.0,
+        inputs=inputs,
+        lr=1.5e-4 if sampled else 5e-4,
+        step=save_step if checkpoints else None,
+    )
     if sampled:
         with torch.no_grad():
             images = data.pixels[data.frames_at[batches[0], 0]]

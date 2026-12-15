@@ -48,11 +48,12 @@ def actor_update(model, optimizer, pixels, actions, rewards, terminated):
 
 
 class Controller:
-    def __init__(self, model, action_dim, goal_steps=GOAL_HORIZON, *, planner=None):
+    def __init__(self, model, action_dim, goal_steps=GOAL_HORIZON, *, planner=None, cem_horizon=2):
         self.goal_steps = goal_steps
         self.model = model
         self.action_dim = action_dim
         self.planner = planner
+        self.cem_horizon = cem_horizon
 
     def episode(self, goal, seed):
         model = self.model
@@ -97,7 +98,7 @@ class Controller:
             return sample
 
         planner = CEM(
-            horizon=2,
+            horizon=self.cem_horizon,
             action_dim=self.action_dim,
             num_samples=32,
             num_elites=6,

@@ -195,15 +195,7 @@ def load_sample(path):
         return {k: int(f[k]) if k in ("seed", "end") else torch.from_numpy(f[k]) for k in f.files}
 
 
-def run(root, arm, seed, output, *, device="cuda", demos=500, starts=100, batch=10, updates=5000, encoder_updates=2000):
-    torch.set_num_threads(2)
-    start = time.monotonic()
-
-    def report(message):
-        print(f"arm={arm} seed={seed} {message} elapsed={time.monotonic() - start:.1f}", flush=True)
-
-    if arm not in ("A", "B") or starts % batch:
-        raise ValueError("Expected A or B and equal-sized evaluation batches")
+def load_cases(root, demos=500, starts=100):
     train_set = [load_sample(root / f"{i}.npz") for i in range(demos)]
     held_out = [load_sample(root / f"{i}.npz") for i in range(demos, demos + starts)]
     seen = [
@@ -214,12 +206,29 @@ def run(root, arm, seed, output, *, device="cuda", demos=500, starts=100, batch=
     unique = {digest(s["pixels"][0]) for s in train_set + held_out}
     if len(seen) != starts or len(unique) != demos + starts:
         raise ValueError("Insufficient distinct cases")
+    return train_set, seen, held_out
+
+
+def training_windows(train_set, arm, device):
     examples = []
     for s in train_set:
         end = s["end"] if arm == "A" else LONG
         examples.append((s["pixels"][: end + 1], s["actions"][:end]))
     windows = Windows if arm == "A" else BalancedWindows
-    data = windows(examples, device, chunk=STRIDE)
+    return windows(examples, device, chunk=STRIDE)
+
+
+def run(root, arm, seed, output, *, device="cuda", demos=500, starts=100, batch=10, updates=5000, encoder_updates=2000):
+    torch.set_num_threads(2)
+    start = time.monotonic()
+
+    def report(message):
+        print(f"arm={arm} seed={seed} {message} elapsed={time.monotonic() - start:.1f}", flush=True)
+
+    if arm not in ("A", "B") or starts % batch:
+        raise ValueError("Expected A or B and equal-sized evaluation batches")
+    train_set, seen, held_out = load_cases(root, demos, starts)
+    data = training_windows(train_set, arm, device)
     report(f"windows={len(data.keys)}")
     encoder = train_encoder(data, encoder_updates, seed=seed)
     robo, loss = train("robojepa", data, updates, encoder, control=True, seed=seed)
@@ -227,7 +236,10 @@ def run(root, arm, seed, output, *, device="cuda", demos=500, starts=100, batch=
     direct, loss = train("lewam", data, updates, control=True, seed=seed)
     report(f"lewam_loss={loss:.6f}")
     del data
+    evaluate(output, seen, held_out, direct, robo, device, batch, report, arm=arm, seed=seed)
 
+
+def evaluate(output, seen, held_out, direct, robo, device, batch, report, *, seed, arm=None, updates=None):
     with output.open("w") as file, Dynamics(batch) as world, Dynamics(16) as simulator:
         writer = None
         for split, samples, horizon in (("held_out", held_out, PUSH_T_GOAL_STEP), ("train", seen, TRAIN_GOAL)):
@@ -237,15 +249,18 @@ def run(root, arm, seed, output, *, device="cuda", demos=500, starts=100, batch=
                 planner = LeWAMHorizonPlanner(refinement_steps=steps)
                 policies.append(Controller(direct.model, 2, direct.goal_steps, planner=planner))
             policies.append(robo)
-            for i in range(0, starts, batch):
+            controllers = dict(zip(POLICIES, policies, strict=True))
+            if robo.cem_horizon != 2:
+                controllers = {"robojepa": robo}
+            for i in range(0, len(samples), batch):
                 group = samples[i : i + batch]
                 rankings = rank(simulator, group, horizon, (direct.model, robo.model), device)
-                for name, policy in zip(POLICIES, policies, strict=True):
+                for name, policy in controllers.items():
                     stats = rankings[int(policy is robo)]
                     results = play(world, group, horizon, policy, device)
                     for j, (case, result) in enumerate(zip(group, results, strict=True)):
                         row = dict(
-                            arm=arm,
+                            **({"arm": arm} if arm else {"updates": updates}),
                             seed=seed,
                             split=split,
                             case=case["seed"],
@@ -256,6 +271,8 @@ def run(root, arm, seed, output, *, device="cuda", demos=500, starts=100, batch=
                             agreement=stats["pairwise_agreement"][j],
                             pairs=stats["valid_pairs"][j],
                         )
+                        if updates is not None:
+                            row["cem_horizon"] = robo.cem_horizon if policy is robo else None
                         if writer is None:
                             writer = csv.DictWriter(file, fieldnames=row, lineterminator="\n")
                             writer.writeheader()

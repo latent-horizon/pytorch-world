@@ -1,5 +1,67 @@
 # Visual planning on five control and manipulation tasks
 
+## Push-T training budgets and planning horizons
+
+**C** measures training duration using experiment B's 500 extended trajectories, balanced LeWAM goals and training seeds 0, 1 and 2. Each model starts from random weights once per seed. RoboJEPA keeps its encoder frozen after 2,000 pretraining updates. Each predictor or joint model trains continuously for 50,000 updates. Snapshots at 5,000, 15,000, 30,000 and 50,000 updates share the optimizer history. Batch normalization is recalibrated on a copy with the training random stream restored afterwards.
+
+**E** varies RoboJEPA's CEM horizon at the 5,000-update snapshot. The two-action result comes from C. The other horizons are 5, 10 and 20 actions. Each controller replans after one action using up to three observations, 32 candidates, six elites, three iterations and the same terminal cost. Longer horizons use more prediction steps per decision. The five-action ranking probe remains fixed across horizons.
+
+### Results across three seeds
+
+The [11,400 rollouts](pusht_scaling.csv) use the same start and goal hashes as B. Each cell reports the mean over 100 training cases and 100 held-out cases per seed, in **train / held-out** order. The last column gives held-out successes out of 100 for seeds 0, 1 and 2. The 300 rollouts per setting and split reuse 100 distinct cases. Training goals use action 20 and held-out goals use action 25.
+
+**C**  LeWAM best-of-32 reached 22.0% held-out success at both 15k and 30k updates. At 50k it solved 56.7% of training cases and 21.3% of held-out cases. Training longer than 15k mostly helped on familiar trajectories. The held-out ranking probe peaked at 15k, and contact was already near universal at 5k. The different goal horizons limit direct comparisons between the two splits.
+
+| Controller | Updates | Success | Ranking | Block error (mm) | Contact | Held-out by seed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| LeWAM direct | 5k | 14.7% / 8.3% | 86.1% / 84.9% | 88.1 / 90.8 | 100.0% / 99.7% | 7, 12, 6 |
+| LeWAM direct | 15k | 26.3% / 14.7% | 86.8% / 85.8% | 63.5 / 79.0 | 99.7% / 100.0% | 9, 15, 20 |
+| LeWAM direct | 30k | 33.7% / 15.7% | 85.6% / 83.7% | 57.0 / 84.9 | 99.7% / 100.0% | 18, 18, 11 |
+| LeWAM direct | 50k | 40.7% / 15.3% | 86.6% / 82.7% | 51.1 / 83.1 | 100.0% / 100.0% | 15, 15, 16 |
+| LeWAM best of 32 | 5k | 23.0% / 18.7% | 86.1% / 84.9% | 59.3 / 61.6 | 99.7% / 99.7% | 21, 16, 19 |
+| LeWAM best of 32 | 15k | 39.7% / 22.0% | 86.8% / 85.8% | 39.9 / 58.6 | 99.7% / 100.0% | 19, 21, 26 |
+| LeWAM best of 32 | 30k | 46.3% / 22.0% | 85.6% / 83.7% | 39.5 / 68.4 | 100.0% / 100.0% | 26, 21, 19 |
+| LeWAM best of 32 | 50k | 56.7% / 21.3% | 86.6% / 82.7% | 35.4 / 66.0 | 100.0% / 100.0% | 26, 19, 19 |
+| LeWAM gradient | 5k | 22.3% / 17.3% | 86.1% / 84.9% | 56.9 / 63.4 | 99.0% / 99.7% | 19, 16, 17 |
+| LeWAM gradient | 15k | 40.7% / 21.7% | 86.8% / 85.8% | 40.5 / 55.0 | 98.7% / 99.3% | 18, 23, 24 |
+| LeWAM gradient | 30k | 38.3% / 18.3% | 85.6% / 83.7% | 41.3 / 65.9 | 100.0% / 100.0% | 21, 20, 14 |
+| LeWAM gradient | 50k | 52.7% / 21.3% | 86.6% / 82.7% | 34.1 / 61.1 | 100.0% / 100.0% | 23, 20, 21 |
+| RoboJEPA CEM | 5k | 3.7% / 0.7% | 61.3% / 64.3% | 82.4 / 95.2 | 41.3% / 36.7% | 0, 2, 0 |
+| RoboJEPA CEM | 15k | 4.0% / 1.0% | 64.7% / 65.1% | 80.6 / 93.8 | 38.3% / 32.7% | 1, 2, 0 |
+| RoboJEPA CEM | 30k | 3.7% / 1.7% | 68.4% / 64.0% | 83.7 / 95.5 | 34.3% / 28.7% | 2, 1, 2 |
+| RoboJEPA CEM | 50k | 3.7% / 1.7% | 72.1% / 65.3% | 85.5 / 93.5 | 31.7% / 31.0% | 2, 2, 1 |
+
+**E**  A five-action plan solved nine held-out rollouts compared with two for a two-action plan. It gained eight successes and lost one on paired cases. The low counts make the size of the improvement uncertain. The ten- and twenty-action horizons solved one rollout each. Even the best horizon made contact in only 34% of held-out rollouts.
+
+| CEM horizon | Success | Ranking | Block error (mm) | Contact | Held-out by seed |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 3.7% / 0.7% | 61.3% / 64.3% | 82.4 / 95.2 | 41.3% / 36.7% | 0, 2, 0 |
+| 5 | 1.3% / 3.0% | 61.3% / 64.3% | 81.7 / 92.8 | 43.3% / 34.0% | 4, 4, 1 |
+| 10 | 2.3% / 0.3% | 61.3% / 64.3% | 80.8 / 94.5 | 43.0% / 32.0% | 1, 0, 0 |
+| 20 | 0.0% / 0.3% | 61.3% / 64.3% | 81.6 / 93.1 | 45.0% / 34.3% | 0, 1, 0 |
+
+Myriad ran all six training jobs on A100s and evaluated snapshots on A100s and V100s. Fresh training with the same seeds did not reproduce B exactly. At 5k updates the success flag differed on 314 of 1,800 LeWAM rollouts and 2 of 600 RoboJEPA rollouts across both splits. The cause of the variation is unresolved. All comparisons here use C's own 5k baseline. Saved snapshots contain model weights and buffers for evaluation.
+
+### Reproduce
+
+Reuse the trajectory directory from the paired experiments below. Every setting uses the same 100 training and 100 held-out cases, with the same scoring and evaluation batches.
+
+```bash
+export MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
+for seed in 0 1 2; do
+    for model in robojepa lewam; do
+        python -m experiments.manipulation.pusht_scaling data scaling "$seed" --train "$model"
+    done
+    for updates in 5000 15000 30000 50000; do
+        python -m experiments.manipulation.pusht_scaling data scaling "$seed" --updates "$updates"
+    done
+    for horizon in 5 10 20; do
+        python -m experiments.manipulation.pusht_scaling data scaling "$seed" --updates 5000 --horizon "$horizon"
+    done
+done
+awk 'FNR == 1 && NR > 1 { next } 1' scaling/rollouts-*.csv > pusht_scaling.csv
+```
+
 ## Paired Push-T training experiments
 
 The [rollout records](pusht_ab.csv) cover three training seeds (0, 1, 2). Each run starts from random weights and uses 500 demonstrations, 2,000 V-JEPA 2.1 encoder updates for RoboJEPA and 5,000 updates per model. The controllers and batch size follow the original pilot below. Both arms reject resets with initial contacts. A and B share the same trajectories up to A's cutoff.
