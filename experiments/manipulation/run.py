@@ -53,12 +53,13 @@ class Windows:
             self.pixels[self.ends[indices]],
         )
 
-    def lewam_batch(self, indices):
+    def lewam_batch(self, indices, *, horizon=None):
         current = self.frames_at[indices, 0]
         start, end = self.starts[indices], self.ends[indices]
         history = torch.stack([current - self.chunk, current], 1)
-        horizon = torch.randint(1, GOAL_HORIZON + 1, current.shape, device=current.device)
-        horizon = torch.minimum(horizon, (end - current) // self.chunk)
+        if horizon is None:
+            horizon = torch.randint(1, GOAL_HORIZON + 1, current.shape, device=current.device)
+            horizon = torch.minimum(horizon, (end - current) // self.chunk)
         offset = torch.arange(2 * self.chunk, device=current.device)
         valid = current[:, None] + offset < end[:, None]
         action_ids = self.actions_at[indices, :1] + offset
@@ -183,8 +184,8 @@ def build(name, actions, backbone, *, control=False, chunk=CHUNK):
     raise ValueError(name)
 
 
-def train(name, data, updates, backbone=None, *, control=False):
-    torch.manual_seed(0)
+def train(name, data, updates, backbone=None, *, control=False, seed=0):
+    torch.manual_seed(seed)
     device = data.pixels.device
     model = build(name, data.actions.cpu(), backbone, control=control, chunk=data.chunk).to(device)
     if name == "robojepa":
@@ -202,7 +203,7 @@ def train(name, data, updates, backbone=None, *, control=False):
             return pixels.float() / 255, actions, goal.float() / 255
         return pixels.float() / 255, actions
 
-    rng = torch.Generator().manual_seed(0)
+    rng = torch.Generator().manual_seed(seed)
     batches = torch.randint(len(data.keys), (updates, 32), generator=rng).to(device)
     if control and name == "dreamerv3":
         loss = train_actor(model, data, batches)

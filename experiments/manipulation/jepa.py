@@ -16,8 +16,8 @@ POLICIES = ("lewam", "lewam_best_of_32", "lewam_gradient", "robojepa")
 STRIDE = 5
 
 
-def train_encoder(data, updates):
-    torch.manual_seed(0)
+def train_encoder(data, updates, *, seed=0):
+    torch.manual_seed(seed)
     device = data.pixels.device
     encoder = VJEPA21Encoder(
         img_size=64, patch_size=16, embed_dim=192, depth=4, num_heads=4, num_frames=4, use_rope=True
@@ -25,7 +25,7 @@ def train_encoder(data, updates):
     predictor = VJEPA21Predictor(encoder.grid, encoder.embed_dim, 96, depth=2, num_heads=4, use_rope=True)
     model = VJEPA21(encoder, predictor).to(device)
     mask = MultiBlock3DMask(encoder.grid, spatial_scale=(0.25, 0.25), num_blocks=2)
-    generator = torch.Generator().manual_seed(0)
+    generator = torch.Generator().manual_seed(seed)
     batches = torch.randint(len(data.frames_at), (updates, 32), generator=generator).to(device)
 
     def inputs(indices):

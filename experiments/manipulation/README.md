@@ -1,6 +1,61 @@
 # Visual planning on five control and manipulation tasks
 
-## Push-T from random initialization
+## Paired Push-T training experiments
+
+The [rollout records](pusht_ab.csv) cover three training seeds (0, 1, 2). Each run starts from random weights and uses 500 demonstrations, 2,000 V-JEPA 2.1 encoder updates for RoboJEPA and 5,000 updates per model. The controllers and batch size follow the original pilot below. Both arms reject resets with initial contacts. A and B share the same trajectories up to A's cutoff.
+
+- **A** ends each demonstration at the first hit of its 25-action goal. LeWAM clips a uniformly sampled horizon to the available future. This gives 11,260 actions and 9,260 five-action windows.
+- **B** continues those demonstrations through action 50, giving 25,000 actions and 23,000 windows. Each LeWAM batch contains three or four examples of each horizon (5, 10, …, 50 actions). For each example, LeWAM samples a valid start uniformly. RoboJEPA uses the longer trajectories without goal conditioning.
+
+### Results
+
+Each row averages 100 cases per seed. The same cases recur across seeds, models and arms. Success counts in parentheses follow training seeds 0, 1 and 2 in order.
+
+| Split | Arm | Controller | Success (per seed) | Ranking | Block error (mm) | First contact |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Held out | A | LeWAM direct | 11.3% (13, 11, 10) | 86.0% | 86.3 | 92.0% |
+| Held out | B | LeWAM direct | 7.3% (8, 8, 6) | 85.8% | 95.5 | 99.7% |
+| Held out | A | LeWAM best of 32 | 9.7% (11, 7, 11) | 86.0% | 84.1 | 89.7% |
+| Held out | B | LeWAM best of 32 | 18.0% (21, 19, 14) | 85.8% | 61.9 | 100.0% |
+| Held out | A | LeWAM gradient | 8.0% (7, 9, 8) | 86.0% | 84.1 | 91.3% |
+| Held out | B | LeWAM gradient | 19.3% (19, 18, 21) | 85.8% | 62.3 | 99.3% |
+| Held out | A | RoboJEPA CEM | 0.3% (1, 0, 0) | 62.6% | 97.3 | 29.3% |
+| Held out | B | RoboJEPA CEM | 0.7% (0, 2, 0) | 64.4% | 95.5 | 36.0% |
+| Train | A | LeWAM direct | 15.3% (15, 14, 17) | 87.0% | 77.3 | 97.7% |
+| Train | B | LeWAM direct | 11.7% (10, 13, 12) | 86.1% | 97.2 | 100.0% |
+| Train | A | LeWAM best of 32 | 10.3% (11, 13, 7) | 87.0% | 76.3 | 97.3% |
+| Train | B | LeWAM best of 32 | 23.3% (27, 23, 20) | 86.1% | 60.5 | 100.0% |
+| Train | A | LeWAM gradient | 10.3% (10, 12, 9) | 87.0% | 77.0 | 97.0% |
+| Train | B | LeWAM gradient | 21.3% (26, 20, 18) | 86.1% | 57.4 | 98.7% |
+| Train | A | RoboJEPA CEM | 1.7% (3, 0, 2) | 62.0% | 83.2 | 37.0% |
+| Train | B | RoboJEPA CEM | 3.7% (5, 4, 2) | 61.9% | 82.7 | 39.3% |
+
+Both LeWAM planners improved held-out success and reduced block error on every seed. On paired case and seed combinations, gradient planning solved 52 new cases and lost 18, for a net gain of 34 out of 300. Best-of-32 gained 41 and lost 16. Direct control lost 12 net successes despite making contact more often. Five-action ranking accuracy barely changed, so this probe alone does not explain the planning gains. B changes both demonstration length and LeWAM horizon sampling, so the experiment cannot separate their effects.
+
+RoboJEPA reached the block in only 36% of held-out B rollouts and solved two, up from one in A. These counts provide little evidence of a meaningful improvement. Its low training success suggests difficulties even on familiar trajectories.
+
+### Protocol
+
+Each controller has 50 actions to reach the target. A hit requires the joint Euclidean error across the pusher and block positions to be under 20 mm and the block angle error to be under 20°. Block error is the distance from the block center to its goal at first hit or timeout. Contact counts any pusher–block contact at a physics substep through that endpoint. A zero contact step means no contact.
+
+The held-out split uses 100 fixed goals at action 25. Only 84 training demonstrations in A include action 25, so training scores use the first 100 demonstrations that include action 20 with at least 20 mm of block displacement at that point. Both arms use those same action-20 goals. The split scores measure different horizons. Initial mean block error is 95.8 mm on training cases and 105.1 mm on held-out cases.
+
+For each case, replay the demonstration to five actions before its goal. Rank 16 continuations consisting of the recorded actions, 13 noisy variants, zero actions and reversed action signs. The simulator cost is the maximum of normalized position error and normalized angle error, using the success thresholds as denominators. Expert replay reproduced all 200 target poses exactly. LeWAM predicts one five-action stride with squared latent error. RoboJEPA predicts five steps with absolute latent error. Agreement averages the fraction of correctly ordered non-tied pairs per case. This diagnostic uses recorded histories and a common five-action horizon. The three LeWAM rows share one ranking per case.
+
+All A jobs finished before B started on Myriad. The runs used PyTorch 2.8.0, MuJoCo 4.1.0 and OSMesa on A100s except for B seed 2, which ran on a V100. Each batch of ten evaluation cases shares a planner random stream seeded by the first case. The original single-case EGL pilot uses different rendering and sampling, so compare A and B directly.
+
+```bash
+export MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
+python -c 'from pathlib import Path; from experiments.manipulation.pusht_ab import collect_shard; collect_shard(Path("data"), 0, 1)'
+for arm in A B; do
+    for seed in 0 1 2; do
+        python -m experiments.manipulation.pusht_ab data "$arm" "$seed" "$arm$seed.csv"
+    done
+done
+awk 'FNR == 1 && NR > 1 { next } 1' A[012].csv B[012].csv > pusht_ab.csv
+```
+
+## Original Push-T pilot from random initialization
 
 The recorded MuJoCo results use the reset sampler from revision `54fdf1b`. Current random resets resample lanes where the T touches the pusher or a wall. Use that revision to reproduce the original starts and training trajectories.
 
