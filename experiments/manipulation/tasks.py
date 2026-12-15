@@ -9,6 +9,7 @@ from torch_world.envs.utils import NumpyStreams
 
 REACH = "DMControl/reacher-easy"
 PUSH_T = "PushT-v0"
+PUSH_T_GOAL_STEP = 25
 PUSH = "ManiSkill/PushCube-v1"
 PICK = "ManiSkill/PickCube-v1"
 CUBE = "OGBench/visual-cube-single-play-v0"
@@ -123,7 +124,7 @@ def expert(env, seed):
 def demonstrate(env, seed, *, training=False, first_hit=False):
     if env.spec.id == PUSH_T:
         generator = torch.Generator().manual_seed(seed)
-        demo = env.world.collect(26, noise=0, generator=generator)
+        demo = env.world.collect(PUSH_T_GOAL_STEP + 1, noise=0, generator=generator)
         start, goal = demo["states"][:, 0], demo["states"][:, -1]
         if env.distance(start, goal).item() < 0.02:
             return None

@@ -1,8 +1,32 @@
 # Visual planning on five control and manipulation tasks
 
-The three offline pilots use 100 demonstrations, one training seed and 100 held-out starts per task. Each model gets 1,000 updates. The release check and online DreamerV3 experiment use different data and appear separately.
+## Push-T from random initialization
+
+LeWAM and RoboJEPA trained on the same 500 MuJoCo Push-T demonstrations with 64 × 64 RGB observations, seed 0 and batches of 32. All weights started from random initialization. Training trajectories end at the first hit of the goal recorded after 25 actions. Training seeds start at 0 and retry in increments of 500. Trajectories need at least five actions and 2 cm of block displacement.
+
+- **RoboJEPA** first trained a four-layer V-JEPA 2.1 encoder on masked four-frame clips for 2,000 updates. It then froze the moving-average encoder and trained a four-layer action predictor for 5,000 updates with normalized patch predictions. CEM plans two actions ahead with 32 candidates, six elites and three iterations, replanning after each action.
+- **LeWAM** trained its visual encoder, dynamics and action generator jointly for 5,000 updates. All three controllers share those weights. They use two observations spaced five actions apart and execute five actions per plan. Best-of-32 scores 32 sampled plans. Gradient planning also refines them for five Adam steps.
+
+The [paired results](jepa.csv) record 100 held-out starts, with seeds beginning at 20,000 and retries in increments of 100. Every controller sees the same start and goal images for each seed. A hit by action 50 requires a combined pusher and block position error below 2 cm and a block angle error below 20°. These generated goals and the small training budget differ from the released LeWAM archive and RoboJEPA’s RoboCasa evaluation.
+
+| Controller | Successes | Success rate |
+| --- | ---: | ---: |
+| LeWAM direct | 6/100 | 6% |
+| LeWAM best of 32 | 12/100 | 12% |
+| LeWAM gradient | 12/100 | 12% |
+| RoboJEPA CEM | 2/100 | 2% |
+
+Best-of-32 and gradient planning solved six cases in common and six each that the other missed. Gradient refinement added no net successes at this budget.
+
+Run with PyTorch 2.8.0 and MuJoCo 4.1.0 on an L4 with EGL.
+
+```bash
+MUJOCO_GL=egl python -m experiments.manipulation.jepa PushT-v0 --device cuda --demos 500 --encoder-updates 2000 --updates 5000 --starts 100 --output jepa.csv
+```
 
 ## Corrected control
+
+The three five-task offline pilots use 100 demonstrations, one training seed and 100 held-out starts per task. Each model gets 1,000 updates. The release check and online DreamerV3 experiment use different data and appear separately.
 
 [Results by seed](corrected.csv) include the six policies on each case. Success counts use the first hit before or on the final allowed action. BC means behavior cloning.
 

@@ -48,10 +48,11 @@ def actor_update(model, optimizer, pixels, actions, rewards, terminated):
 
 
 class Controller:
-    def __init__(self, model, action_dim, goal_steps=GOAL_HORIZON):
+    def __init__(self, model, action_dim, goal_steps=GOAL_HORIZON, *, planner=None):
         self.goal_steps = goal_steps
         self.model = model
         self.action_dim = action_dim
+        self.planner = planner
 
     def episode(self, goal, seed):
         model = self.model
@@ -81,13 +82,15 @@ class Controller:
                 pad[:, 0] = previous is None
                 history = torch.cat([torch.zeros_like(current) if previous is None else previous, current], 1)
                 previous = current
-                actions = model.sample_actions(
-                    history,
-                    target,
-                    history_pad=pad,
-                    remaining=current.new_full((len(goal),), remaining / GOAL_HORIZON),
-                    generator=generator,
-                )
+                steps = current.new_full((len(goal),), remaining)
+                if self.planner is None:
+                    actions = model.sample_actions(
+                        history, target, history_pad=pad, remaining=steps / GOAL_HORIZON, generator=generator
+                    )
+                else:
+                    actions = self.planner(
+                        model, history, target, history_pad=pad, steps_to_goal=steps, generator=generator
+                    )
                 remaining = max(1, remaining - 1)
                 return actions[:, : model.frameskip]
 

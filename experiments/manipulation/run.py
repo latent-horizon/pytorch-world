@@ -12,7 +12,7 @@ from experiments.manipulation.tasks import CUBE, TASKS, demonstrate, environment
 from torch_world.losses import SIGReg
 from torch_world.models import DreamerV3, LeWAM, RoboJEPA
 from torch_world.models.jepa import LeWAMEncoder
-from torch_world.nn import CLSEncoder, PatchTokens
+from torch_world.nn import CLSEncoder, PatchTokens, VideoTokens
 from torch_world.utils import fit
 
 CHUNK = 4
@@ -24,22 +24,23 @@ def features(images):
 
 
 class Windows:
-    def __init__(self, demos, device="cpu", *, rewards=None):
+    def __init__(self, demos, device="cpu", *, rewards=None, chunk=CHUNK):
+        self.chunk = chunk
         pixels, actions = zip(*demos, strict=True)
         lengths = torch.tensor([len(a) for a in actions])
-        if (lengths < CHUNK).any() or any(len(x) != len(a) + 1 for x, a in demos):
-            raise ValueError("Expected at least four actions with one more observation per demonstration")
+        if chunk < 1 or (lengths < chunk).any() or any(len(x) != len(a) + 1 for x, a in demos):
+            raise ValueError("Expected a full action chunk with one more observation per demonstration")
         if rewards is not None:
             if any(r.shape != (len(a),) for r, a in zip(rewards, actions, strict=True)):
                 raise ValueError("Expected one reward per action")
             self.rewards = torch.cat(rewards).float().to(device)
         self.pixels = torch.cat(pixels).to(device)
         self.actions = torch.cat(actions).to(device)
-        episode = torch.arange(len(demos)).repeat_interleave(lengths - CHUNK + 1)
-        start = torch.arange(len(episode)) + episode * (CHUNK - 1)
-        self.actions_at = (start[:, None] + torch.arange(CHUNK)).to(device)
-        self.frames_at = (start[:, None] + episode[:, None] + torch.arange(CHUNK + 1)).to(device)
-        self.goal_steps = min(GOAL_HORIZON, int(lengths.median()) // CHUNK)
+        episode = torch.arange(len(demos)).repeat_interleave(lengths - chunk + 1)
+        start = torch.arange(len(episode)) + episode * (chunk - 1)
+        self.actions_at = (start[:, None] + torch.arange(chunk)).to(device)
+        self.frames_at = (start[:, None] + episode[:, None] + torch.arange(chunk + 1)).to(device)
+        self.goal_steps = min(GOAL_HORIZON, int(lengths.median()) // chunk)
         self.starts = ((lengths + 1).cumsum(0) - lengths - 1)[episode].to(device)
         self.ends = ((lengths + 1).cumsum(0)[episode] - 1).to(device)
         pooled = torch.cat([features(x) for x in self.pixels.split(128)])
@@ -55,10 +56,10 @@ class Windows:
     def lewam_batch(self, indices):
         current = self.frames_at[indices, 0]
         start, end = self.starts[indices], self.ends[indices]
-        history = torch.stack([current - CHUNK, current], 1)
+        history = torch.stack([current - self.chunk, current], 1)
         horizon = torch.randint(1, GOAL_HORIZON + 1, current.shape, device=current.device)
-        horizon = torch.minimum(horizon, (end - current) // CHUNK)
-        offset = torch.arange(2 * CHUNK, device=current.device)
+        horizon = torch.minimum(horizon, (end - current) // self.chunk)
+        offset = torch.arange(2 * self.chunk, device=current.device)
         valid = current[:, None] + offset < end[:, None]
         action_ids = self.actions_at[indices, :1] + offset
         return {
@@ -66,8 +67,8 @@ class Windows:
                 self.pixels[torch.where(history < start[:, None], current[:, None], history)]
             ),
             "history_pad": history < start[:, None],
-            "future_pixels": visual_input(self.pixels[current + CHUNK, None]),
-            "goal_pixels": visual_input(self.pixels[current + horizon * CHUNK]),
+            "future_pixels": visual_input(self.pixels[current + self.chunk, None]),
+            "goal_pixels": visual_input(self.pixels[current + horizon * self.chunk]),
             "remaining": horizon.float() / GOAL_HORIZON,
             "actions": self.actions[action_ids.masked_fill(~valid, 0)].masked_fill(~valid[..., None], 0),
             "action_valid": valid,
@@ -118,7 +119,7 @@ class Cloning(nn.Module):
         return {"loss": F.mse_loss(self.predict(pixels[:, 0], goal), actions)}
 
 
-def build(name, actions, backbone, *, control=False):
+def build(name, actions, backbone, *, control=False, chunk=CHUNK):
     dim = actions.size(-1)
     if name == "bc":
         return Cloning(dim)
@@ -129,8 +130,8 @@ def build(name, actions, backbone, *, control=False):
                 dim,
                 goal_type="sampled",
                 history=2,
-                chunk_size=2 * CHUNK,
-                frameskip=CHUNK,
+                chunk_size=2 * chunk,
+                frameskip=chunk,
                 num_states=1,
                 feature_dim=64,
                 projector_norm="batch",
@@ -153,6 +154,12 @@ def build(name, actions, backbone, *, control=False):
             action_std=actions.std(0).clamp_min(0.01),
         )
     if name == "robojepa":
+        if isinstance(backbone, VideoTokens):
+            model = RoboJEPA(
+                embed_dim=backbone.dim, action_dim=dim, predictor_dim=192, depth=4, num_heads=4, encoder=backbone
+            )
+            model.proj = nn.Sequential(model.proj, nn.LayerNorm(backbone.dim, elementwise_affine=False))
+            return model
         return RoboJEPA(
             embed_dim=384,
             action_dim=dim,
@@ -179,7 +186,7 @@ def build(name, actions, backbone, *, control=False):
 def train(name, data, updates, backbone=None, *, control=False):
     torch.manual_seed(0)
     device = data.pixels.device
-    model = build(name, data.actions.cpu(), backbone, control=control).to(device)
+    model = build(name, data.actions.cpu(), backbone, control=control, chunk=data.chunk).to(device)
     if name == "robojepa":
         encoded = torch.cat([model.encode(x[:, None])[:, 0] for x in data.pixels.split(64)])
 
@@ -246,11 +253,11 @@ def verify_pairs(rows, policies, seeds):
         raise ValueError("Repeated start and goal")
 
 
-def cases(env, count, offset, *, training=False):
+def cases(env, count, offset, *, training=False, min_actions=CHUNK):
     for i in range(count):
         for seed in range(offset + i, offset + 10000, count):
             demo = demonstrate(env, seed, training=training, first_hit=training)
-            if demo is not None and (offset or len(demo[1]) >= CHUNK):
+            if demo is not None and (offset or len(demo[1]) >= min_actions):
                 yield seed, demo
                 break
         else:
@@ -265,11 +272,12 @@ def rollout(env, seed, demo, policy, device):
         raise ValueError(f"Reset mismatch at seed {seed}")
     goal = pixels[-1:].to(device)
     plan_actions = policy.episode(goal, seed) if isinstance(policy, Controller) else lambda x: policy(x, goal)
+    chunk = policy.model.frameskip if isinstance(policy, Controller) and isinstance(policy.model, LeWAM) else CHUNK
     total = 0.0
     steps = 0
     while True:
         plan = plan_actions(obs[None].to(device))[0].cpu()
-        if plan.shape not in ((1, env.action_dim), (CHUNK, env.action_dim)) or not (plan.abs() <= 1).all():
+        if plan.shape not in ((1, env.action_dim), (chunk, env.action_dim)) or not (plan.abs() <= 1).all():
             raise ValueError("Invalid action plan")
         for action in plan:
             obs = frame(env.step(action[None]))
@@ -309,27 +317,31 @@ def run(task, demos=100, updates=1000, starts=100, device="cpu", backbone=None, 
         for name in POLICIES[2:]:
             policies[name], loss = train(name, data, updates, backbone, control=control)
             print(f"task={task} policy={name} step={updates} loss={loss:.5f}", flush=True)
-        rows, seeds = [], []
-        for seed, demo in held_out:
-            seeds.append(seed)
-            if digest(demo[0][0]) in train_hashes:
-                raise ValueError("Test frame appeared at a training reset")
-            for name, policy in policies.items():
-                result = rollout(env, seed, demo, policy, device)
-                rows.append(
-                    dict(
-                        task=task,
-                        seed=seed,
-                        goal_id=task_id(seed) if task == CUBE else "",
-                        reference_steps=len(demo[1]),
-                        policy=name,
-                        **result,
-                    )
+        return evaluate(env, task, policies, held_out, train_hashes, device)
+
+
+def evaluate(env, task, policies, held_out, train_hashes, device):
+    rows, seeds = [], []
+    for seed, demo in held_out:
+        seeds.append(seed)
+        if digest(demo[0][0]) in train_hashes:
+            raise ValueError("Test frame appeared at a training reset")
+        for name, policy in policies.items():
+            result = rollout(env, seed, demo, policy, device)
+            rows.append(
+                dict(
+                    task=task,
+                    seed=seed,
+                    goal_id=task_id(seed) if task == CUBE else "",
+                    reference_steps=len(demo[1]),
+                    policy=name,
+                    **result,
                 )
-            if len(seeds) % 10 == 0:
-                print(f"task={task} paired_starts={len(seeds)}", flush=True)
-        verify_pairs(rows, POLICIES, seeds)
-        return rows
+            )
+        if len(seeds) % 10 == 0:
+            print(f"task={task} paired_starts={len(seeds)}", flush=True)
+    verify_pairs(rows, policies, seeds)
+    return rows
 
 
 def save(rows, path, policies=POLICIES):
