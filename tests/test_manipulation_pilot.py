@@ -305,19 +305,21 @@ def test_push_t_control_uses_same_demonstration_and_native_rewards():
         torch.testing.assert_close(rewards, torch.tensor(observed))
 
 
-def test_control_push_t_ends_at_first_hit_and_rewards_full_pose():
+@pytest.mark.parametrize("seed, early", [(0, True), (10008, False)])
+def test_control_push_t_ends_at_first_hit_and_rewards_full_pose(seed, early):
     pytest.importorskip("mujoco")
     from experiments.manipulation.tasks import PUSH_T, demonstrate, environment, reset
 
     with environment(PUSH_T) as env:
-        frames, actions, start = demonstrate(env, 10008)
-        reset(env, 10008, start)
+        frames, actions, start = demonstrate(env, seed)
+        reset(env, seed, start)
         for step, action in enumerate(actions, start=1):
             env.step(action[None])
             if env.transition.success.item():
                 break
-        assert step < len(actions)
-        pixels, controls, rewards = demonstrate(env, 10008, training=True, first_hit=True)
+        assert env.transition.success.item()
+        assert (step < len(actions)) == early
+        pixels, controls, rewards = demonstrate(env, seed, training=True, first_hit=True)
         assert torch.equal(pixels, frames[: step + 1]) and torch.equal(controls, actions[:step])
         assert len(rewards) == step and rewards[-1] > 1 and (rewards[:-1] < 1).all()
 

@@ -90,15 +90,18 @@ class PushT(MujocoEnv, LegacyEnvironment):
     def reset(self, state: Tensor | None = None, generator: torch.Generator | None = None) -> Tensor:
         """A random block pose and pusher position from the reference's ranges, or the given ``state``."""
         if state is None:
-            u = torch.rand(self.batch_size, 5, generator=generator).double()
-            pixels = torch.cat([50 + 400 * u[:, :2], 100 + 300 * u[:, 2:4], 4 * math.pi * (u[:, 4:] - 0.5)], 1)
-            state = self.from_reference(pixels)
-        s = state.double().cpu().numpy()
-        if s.shape[1] == 5:
-            s = np.concatenate([s, np.zeros((len(s), 2))], 1)
-        for d, row in zip(self.data, s):
-            self._place(d, row)
-        self.pusher, self.velocity = s[:, :2].copy(), s[:, 5:7].copy()
+            pending = self.data
+            while pending:
+                u = torch.rand(len(pending), 5, generator=generator).double()
+                pixels = torch.cat([50 + 400 * u[:, :2], 100 + 300 * u[:, 2:4], 4 * math.pi * (u[:, 4:] - 0.5)], 1)
+                for d, row in zip(pending, self.from_reference(pixels).numpy()):
+                    self._place(d, row)
+                pending = [d for d in pending if d.ncon]
+        else:
+            for d, row in zip(self.data, state.double().cpu().numpy()):
+                self._place(d, row)
+        for b, d in enumerate(self.data):
+            self.pusher[b], self.velocity[b] = d.qpos[:2], d.qvel[:2]
         self._sync()
         return self.render()
 

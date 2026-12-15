@@ -2,6 +2,8 @@
 
 ## Push-T from random initialization
 
+The recorded MuJoCo results use the reset sampler from revision `54fdf1b`. Current random resets resample lanes where the T touches the pusher or a wall. Use that revision to reproduce the original starts and training trajectories.
+
 LeWAM and RoboJEPA trained on the same 500 MuJoCo Push-T demonstrations with 64 × 64 RGB observations, seed 0 and batches of 32. All weights started from random initialization. Training trajectories end at the first hit of the goal recorded after 25 actions. Training seeds start at 0 and retry in increments of 500. Trajectories need at least five actions and 2 cm of block displacement.
 
 - **RoboJEPA** first trained a four-layer V-JEPA 2.1 encoder on masked four-frame clips for 2,000 updates. It then froze the moving-average encoder and trained a four-layer action predictor for 5,000 updates with normalized patch predictions. CEM plans two actions ahead with 32 candidates, six elites and three iterations, replanning after each action.
