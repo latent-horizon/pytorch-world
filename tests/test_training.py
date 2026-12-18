@@ -171,3 +171,89 @@ def test_failed_calibration_restores_batchnorm_buffers():
         recompute_batchnorm(norm, [torch.ones(4, 2), torch.ones(1, 2)], norm)
     torch.testing.assert_close(dict(norm.named_buffers()), before)
     assert norm.momentum == 0.3 and not norm.training
+
+
+def test_calibration_on_eval_model_preserves_frozen_norm_and_eval_dropout():
+    from torch_world.utils import recompute_batchnorm
+
+    frozen = torch.nn.BatchNorm1d(2).requires_grad_(False)
+    frozen.running_mean.fill_(5.0)
+    trainable = torch.nn.BatchNorm1d(2)
+    drop = torch.nn.Dropout(0.5)
+    drop_training = []
+
+    class Net(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.frozen = frozen
+            self.drop = drop
+            self.trainable = trainable
+
+        def forward(self, x):
+            drop_training.append(self.drop.training)
+            return self.trainable(self.drop(self.frozen(x)))
+
+    model = Net().eval()
+    recompute_batchnorm(model, [torch.zeros(4, 2)], model)
+    assert frozen.running_mean.tolist() == [5.0, 5.0]
+    assert frozen.num_batches_tracked == 0
+    assert trainable.num_batches_tracked == 1
+    assert drop_training == [False]
+    assert not model.training and not frozen.training and not trainable.training
+
+
+def test_fit_calibrates_batchnorm_with_single_use_iterator():
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.norm = torch.nn.BatchNorm1d(2)
+            self.linear = torch.nn.Linear(2, 2)
+
+        def forward(self, x):
+            return {"loss": self.linear(self.norm(x)).square().mean()}
+
+    model = Model()
+    batches = [torch.full((4, 2), 3.0) + torch.arange(8).reshape(4, 2).float() * 0.1 for _ in range(3)]
+    fit(model, iter(batches), epochs=1, inputs=lambda x: (x,))
+    expected = torch.cat(batches).mean(0)
+    torch.testing.assert_close(model.norm.running_mean, expected, atol=1e-5, rtol=0)
+    assert model.norm.num_batches_tracked == 3
+
+
+def test_fit_cosine_schedule_warms_up_and_decays_lr(monkeypatch):
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.w = torch.nn.Parameter(torch.ones(1))
+
+        def forward(self, x):
+            return {"loss": (self.w * x).square().mean()}
+
+    lrs = []
+    created = []
+    original = torch.optim.AdamW
+
+    def capture(*args, **kwargs):
+        opt = original(*args, **kwargs)
+        created.append(opt)
+        return opt
+
+    monkeypatch.setattr(torch.optim, "AdamW", capture)
+    model = Model()
+    batches = [torch.ones(2, 1) for _ in range(10)]
+    fit(
+        model,
+        batches,
+        epochs=1,
+        lr=1.0,
+        inputs=lambda x: (x,),
+        schedule="cosine",
+        warmup=2,
+        step=lambda: lrs.append(created[0].param_groups[0]["lr"]),
+    )
+    assert len(lrs) == 10
+    assert lrs[0] == pytest.approx(0.5) and lrs[1] == pytest.approx(1.0)
+    assert lrs[2] < lrs[1] and lrs[-1] == pytest.approx(0.0, abs=1e-7)
+    assert lrs[1:] == sorted(lrs[1:], reverse=True)
+    with pytest.raises(ValueError, match="schedule"):
+        fit(model, batches, epochs=1, inputs=lambda x: (x,), schedule="linear")

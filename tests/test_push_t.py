@@ -10,6 +10,38 @@ from torch_world.envs.push_t import PUSHER
 from torch_world.evaluation import goal_reaching, random_policy
 
 
+@pytest.mark.parametrize("seed", [1, 20072])
+def test_random_resets_are_contact_free_and_stationary(seed, without_shadows):
+    with without_shadows(PushT(batch_size=6, size=16)) as env:
+        env.reset(generator=torch.Generator().manual_seed(seed))
+        start = env.state.clone()
+        assert all(d.ncon == 0 for d in env.data)
+        for _ in range(5):
+            env.step(torch.zeros(6, 2))
+        assert torch.equal(env.state, start)
+        env.reset(generator=torch.Generator().manual_seed(seed))
+        assert torch.equal(env.state, start)
+
+
+def test_random_resets_keep_leading_lanes_invariant_to_batch_size(without_shadows):
+    with (
+        without_shadows(PushT(batch_size=1, size=16)) as single,
+        without_shadows(PushT(batch_size=6, size=16)) as batch,
+    ):
+        for seed in (1, 20072):
+            single.reset(generator=torch.Generator().manual_seed(seed))
+            batch.reset(generator=torch.Generator().manual_seed(seed))
+            torch.testing.assert_close(batch.state[:1], single.state, rtol=0, atol=0)
+
+
+def test_reset_preserves_explicit_contact_and_velocity():
+    with PushT(size=16) as env:
+        state = torch.tensor([[0.0, 0.014, 0.0, 0.0, 0.0, 0.01, -0.02]])
+        env.reset(state)
+        assert env.data[0].ncon > 0
+        assert torch.equal(env.state, state)
+
+
 def test_pusher_moves_and_pushes_the_block():
     env = PushT(batch_size=1, size=16)
     env.reset(torch.tensor([[-0.1, -0.03, 0.0, 0.0, 0.0]], dtype=torch.float64))

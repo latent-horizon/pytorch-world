@@ -362,7 +362,9 @@ class LeWAM(WorldActionModel):
         *,
         goal_pixels: Tensor | None = None,
         goal_states: Tensor | None = None,
+        history_pad: Tensor | None = None,
         action_valid: Tensor | None = None,
+        state_valid: Tensor | None = None,
         remaining: Tensor | None = None,
         generator: torch.Generator | None = None,
     ) -> dict[str, Tensor]:
@@ -385,16 +387,27 @@ class LeWAM(WorldActionModel):
                 raise ValueError("Training requires explicit goal_pixels")
             goal = self.encode(goal_pixels[:, None], None if goal_states is None else goal_states[:, None])[:, 0]
         target = self.normalize_actions(actions[:, h - 1 : h + k - 1])
+        if action_valid is not None and (
+            action_valid.shape != target.shape[:2] or not torch.isfinite(action_valid).all() or (action_valid < 0).any()
+        ):
+            raise ValueError("action_valid must be finite nonnegative weights with shape (B,K)")
+        if state_valid is not None:
+            if state_valid.shape != target.shape[:2] or state_valid.dtype != torch.bool:
+                raise ValueError("state_valid must be boolean with shape (B,K)")
+            if action_valid is not None:
+                padding = ~state_valid & (action_valid == 0)
+                target = target.masked_fill(padding[..., None], 0)
         noise = torch.randn(target.shape, device=target.device, dtype=target.dtype, generator=generator)
         time = torch.rand(z.size(0), device=z.device, dtype=z.dtype, generator=generator)
         noisy = interpolate(noise, target, time)
-        predicted, velocity = self.joint_prediction(z[:, :h], target, noisy, time, goal, remaining)
-        dynamics = self._distance(predicted, z[:, h:]).mean()
+        predicted, velocity = self.joint_prediction(z[:, :h], target, noisy, time, goal, remaining, history_pad)
+        dynamics = self._distance(predicted, z[:, h:])
+        if state_valid is not None:
+            dynamics = (dynamics * state_valid).sum(-1) / state_valid.sum(-1).clamp_min(1)
+        dynamics = dynamics.mean()
         error = (velocity - velocity_target(noise, target)).square().mean(-1)
         if action_valid is None:
             action_valid = torch.ones_like(error)
-        if action_valid.shape != error.shape or not torch.isfinite(action_valid).all() or (action_valid < 0).any():
-            raise ValueError("action_valid must be finite nonnegative weights with shape (B,K)")
         action_loss = ((error * action_valid).sum(-1) / action_valid.sum(-1).clamp_min(1)).mean()
         visual = z[..., : self.embed_dim]
         if goal is not None:

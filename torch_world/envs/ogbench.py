@@ -97,7 +97,7 @@ class OGBench(BenchmarkEnv):
             raise ValueError(f"{name} has discrete actions; OGBench adapters support continuous control")
         self._low, self._high = (torch.as_tensor(b, dtype=torch.float32) for b in (space.low, space.high))
         self.action_dim = space.shape[0]
-        self.max_episode_steps = self.envs[0].spec.max_episode_steps
+        self.max_episode_steps = max_episode_steps or self.envs[0].spec.max_episode_steps
         self.observation_shape = (3, self.size, self.size) if self.visual else self.envs[0].observation_space.shape
         self.state_dim = math.prod(self.observation_shape)
         self._streams = NumpyStreams(batch_size)
@@ -155,7 +155,7 @@ class OGBench(BenchmarkEnv):
         self.transition = Transition(
             reward,
             self.transition.terminated | terminated,
-            self.transition.truncated | truncated | ((self.elapsed >= self.max_episode_steps) & active),
+            self.transition.truncated | ((truncated | (self.elapsed >= self.max_episode_steps)) & active & ~terminated),
             success.clone(),
         )
         return self.render()

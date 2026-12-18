@@ -219,3 +219,12 @@ def test_single_frame_rollout_preserves_autocast_promotion():
             expected = torch.cat([expected, model.predict(expected[:, -1:], action)], dim=1)
         actual = model.rollout(z, actions)
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+def test_cem_can_start_from_demonstrated_controls():
+    plan = CEM(horizon=2, action_dim=2, num_samples=8, num_elites=1, iterations=2, keep_mean=True)
+    initial = torch.tensor([[[0.3, 0.2], [0.4, -0.3]]])
+    actions = plan(Integrator(), torch.zeros(1, 1, 2), initial.sum(1), initial_mean=initial)
+    torch.testing.assert_close(actions, initial)
+    with pytest.raises(ValueError, match="initial_mean"):
+        plan(Integrator(), torch.zeros(1, 1, 2), initial.sum(1), initial_mean=initial[:, :1])

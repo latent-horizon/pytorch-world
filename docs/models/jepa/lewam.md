@@ -32,6 +32,8 @@ actions = LeWAMPlanner(num_samples=16, refinement_steps=3)(model, z, goal)
 # Execute the first action, observe again, then replan.
 ```
 
+At the beginning of an episode, pass a boolean `history_pad` of shape `(B, history)` to both `forward` and `sample_actions`. Mark missing history positions with `True` and keep the current observation unmasked. This also works with measured states. For a partial final chunk, repeat the terminal frame and pass the same boolean `(B, chunk_size)` mask to `state_valid` and `action_valid` in `forward`. Mark padded positions with `False` to exclude them from the prediction and action losses.
+
 `predict_future(z, actions)` returns `num_states` latents spaced by `frameskip` environment steps. The legacy defaults predict every action step. `predict` and the generic `WorldModel.rollout` require `frameskip=1`; spaced models must use `predict_future` so a five-step prediction is never mistaken for a one-step transition. `sample_actions` and the planner return physical-unit actions bounded by ±`action_scale`. The default scale is one; use per-coordinate scales for mixed Cartesian/gripper controls. Supply `action_mean` and `action_std`, fitted on training data only, for reference z-score normalization. Physical bounds apply after denormalization; a valid action several standard deviations from the mean is not truncated to one standard deviation.
 
 ## Implemented scope
@@ -41,6 +43,12 @@ This is a single-view implementation of **regression dynamics + flow-matching ac
 The default encoder projector remains the legacy MLP, preserving existing checkpoint keys. `LeWAMEncoder` supplies the reference ResNet18/GN16 trunk, 32 spatial-softmax keypoints, and random-training/center-evaluation crops. Use `feature_dim=64, projector_norm="batch"` to add the reference BatchNorm projector. This implementation uses PyTorch alone; torchvision is needed only for the optional upstream parity test. SIGReg excludes appended measured-state coordinates.
 
 `LeWAMPlanner` ranks a single chunk toward the goal and can refine it with a squared-distance penalty to its learned proposal. It keeps the best iterate, including the unrefined proposal. For sampled-goal checkpoints, `LeWAMHorizonPlanner` instead alternates policy proposals and predicted states over multiple dynamics steps and refines every proposal with Adam. Neither planner certifies geometric feasibility.
+
+The [Push-T evaluation](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/manipulation#lewam-push-t-checkpoint-reproduction) sets `noise_horizon=5` on `LeWAMHorizonPlanner` to match the released planner’s random draws as the time to the goal shrinks. The default draws only for the remaining steps. Calling the planner with `clamp=False` returns physical actions without clipping them to the model’s action bounds. The default keeps those bounds.
+
+The [full evaluation](https://github.com/latent-horizon/pytorch-world/tree/main/experiments/manipulation#lewam-goal-reaching-suite) also covers TwoRoom. Its 100-action goal is 20 dynamics steps away. With `noise_horizon=20` and `horizon=10`, the planner can roll out all 20 steps while the time input to the policy saturates at 10. Setting `refinement_steps=0` selects the best sampled plan without building a gradient graph.
+
+Set `rollout_limit` to cap the imagined dynamics steps while keeping the policy’s original time to goal. For example, `rollout_limit=2` with a frameskip of five scores at most ten actions ahead. The optional `goal_cost(prediction, target)` receives two latent tensors of shape `(batch * num_samples, embed_dim)` and returns one cost per proposal. It must be differentiable with respect to the prediction for gradient refinement. The default is mean squared latent error.
 
 For inference diagnostics, `LeWAMPlanner(flow_steps=32)` changes only the Euler
 integration budget. `LeWAMPlanner(noise_scale=0)` starts the flow at zero instead

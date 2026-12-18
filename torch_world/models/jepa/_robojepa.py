@@ -55,10 +55,14 @@ class RoboJEPA(WorldModel):
         window: int | None = 8,
         rollout_steps: int = 2,
         encoder: nn.Module | None = None,
+        normalize_output: bool = False,
     ):
         super().__init__()
         self.window = window
+        if rollout_steps < 1:
+            raise ValueError("rollout_steps must be positive")
         self.rollout_steps = rollout_steps
+        self.normalize_output = normalize_output
         self.encoder = encoder.requires_grad_(False).eval() if encoder is not None else None
         self.embed = nn.Linear(embed_dim, predictor_dim)
         self.view_embed = nn.Parameter(torch.zeros(num_views, predictor_dim))
@@ -119,7 +123,8 @@ class RoboJEPA(WorldModel):
         n = x.size(2)
         mask = frame_causal_mask(T, n, self.window, device=z.device)
         x = self.predictor(x.flatten(1, 2), attn_mask=mask, pos=self._positions(T, V, H, W, z.device))
-        return self.proj(x.unflatten(1, (T, n))[:, :, : V * H * W]).unflatten(2, (V, H, W))
+        out = self.proj(x.unflatten(1, (T, n))[:, :, : V * H * W]).unflatten(2, (V, H, W))
+        return F.layer_norm(out, out.shape[-1:]) if self.normalize_output else out
 
     def rollout(
         self, z: Tensor, actions: Tensor, states: Tensor | None = None, embodiment: Tensor | None = None
@@ -129,23 +134,44 @@ class RoboJEPA(WorldModel):
             pad = states[:, -1:].expand(-1, actions.size(1) - states.size(1), -1)
             states = torch.cat([states, pad], dim=1)
         for t in range(z.size(1), actions.size(1) + 1):
-            s = None if states is None else states[:, :t]
-            z = torch.cat([z, self.predict(z, actions[:, :t], s, embodiment)[:, -1:]], dim=1)
+            start = max(0, t - self.window) if self.window else 0
+            s = None if states is None else states[:, start:t]
+            z = torch.cat([z, self.predict(z[:, start:t], actions[:, start:t], s, embodiment)[:, -1:]], dim=1)
         return z
 
     def cost(self, z: Tensor, goal: Tensor) -> Tensor:
         return (z[:, -1] - goal).abs().flatten(1).mean(1)
 
     def forward(
-        self, z: Tensor, actions: Tensor, states: Tensor | None = None, embodiment: Tensor | None = None
+        self,
+        z: Tensor,
+        actions: Tensor,
+        states: Tensor | None = None,
+        embodiment: Tensor | None = None,
+        generator: torch.Generator | None = None,
     ) -> dict[str, Tensor]:
         """``z`` ``(B, T, V, H, W, D)`` encoder features, ``actions`` ``(B, T, A)`` and ``states`` ``(B, T, S)``."""
         z = F.layer_norm(z, z.shape[-1:])
-        tf = self.predict(z[:, :-1], actions[:, :-1], None if states is None else states[:, :-1], embodiment)
+        steps = z.size(1) - 1
+        if steps < 1 or actions.size(1) not in (steps, steps + 1):
+            raise ValueError("Expected one action per transition and an optional final padding action")
+        tf = self.predict(z[:, :-1], actions[:, :steps], None if states is None else states[:, :-1], embodiment)
         tf_loss = (tf - z[:, 1:]).abs().mean()
-        ar = torch.cat([z[:, :1], tf[:, :1]], dim=1)
-        for n in range(1, self.rollout_steps):
-            s = None if states is None else states[:, : n + 1]
-            ar = torch.cat([ar, self.predict(ar, actions[:, : n + 1], s, embodiment)[:, -1:]], dim=1)
-        ar_loss = (ar[:, 1:] - z[:, 1 : self.rollout_steps + 1]).abs().mean()
+        horizon = min(steps, self.rollout_steps)
+        if horizon == 1:
+            return {"loss": tf_loss, "tf_loss": tf_loss, "rollout_loss": tf_loss.detach()}
+        start = (
+            torch.randint(steps - horizon + 1, (), generator=generator).item()
+            if self.training and steps > horizon
+            else 0
+        )
+        ar = torch.cat([z[:, : start + 1], tf[:, start : start + 1].detach()], dim=1)
+        errors = []
+        for t in range(start + 1, start + horizon):
+            begin = max(0, ar.size(1) - self.window) if self.window else 0
+            s = None if states is None else states[:, begin : t + 1]
+            prediction = self.predict(ar[:, begin:], actions[:, begin : t + 1], s, embodiment)[:, -1:]
+            errors.append((prediction - z[:, t + 1 : t + 2]).abs().mean())
+            ar = torch.cat([ar, prediction.detach()], dim=1)
+        ar_loss = torch.stack(errors).mean()
         return {"loss": tf_loss + ar_loss, "tf_loss": tf_loss, "rollout_loss": ar_loss}

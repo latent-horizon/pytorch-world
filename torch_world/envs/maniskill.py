@@ -168,7 +168,7 @@ class ManiSkill(BenchmarkEnv):
         self.transition = Transition(
             reward,
             self.transition.terminated | terminated,
-            self.transition.truncated | truncated | ((self.elapsed >= self.max_episode_steps) & active),
+            self.transition.truncated | ((truncated | (self.elapsed >= self.max_episode_steps)) & active & ~terminated),
             success.clone(),
         )
         return self.render()

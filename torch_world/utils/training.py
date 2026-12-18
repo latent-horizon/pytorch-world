@@ -1,5 +1,6 @@
 import itertools
-from collections.abc import Callable, Iterable
+import math
+from collections.abc import Callable, Iterable, Iterator
 
 import torch
 from torch import Tensor, nn
@@ -20,6 +21,8 @@ def fit(
     monitor: Monitor | None = None,
     device: str | torch.device | None = None,
     precision: str | None = None,
+    schedule: str | None = None,
+    warmup: int = 0,
 ) -> dict[str, list[float]]:
     """Train ``model`` with AdamW for ``epochs`` over ``loader``; returns every logged loss, one value per step.
 
@@ -31,10 +34,16 @@ def fit(
 
     ``device`` moves the model there and every batch with it, so data can stay on the CPU and load in background
     workers. ``precision`` runs the forward pass under autocast, ``"bf16"`` or ``"fp16"`` (with a gradient scaler),
-    while the weights and the optimizer stay in fp32.
+    while the weights and the optimizer stay in fp32. ``schedule="cosine"`` applies optional linear ``warmup``
+    followed by cosine decay over ``epochs * len(loader)`` steps.
     """
     if precision not in PRECISIONS:
         raise ValueError(f"precision must be one of {sorted(PRECISIONS, key=str)}, not {precision!r}")
+    if schedule not in (None, "cosine"):
+        raise ValueError(f"schedule must be None or 'cosine', not {schedule!r}")
+    if warmup < 0:
+        raise ValueError("warmup must be nonnegative")
+    total_steps = len(loader) * epochs if schedule == "cosine" else 0
     if device is not None:
         model.to(device)
     device = torch.device(device) if device is not None else next(model.parameters()).device
@@ -57,8 +66,20 @@ def fit(
     opt.register_step_post_hook(after_step)
     if not model.training:
         model.train()
-    for _ in range(epochs):
+    single_use = isinstance(loader, Iterator)
+    calibration = []
+    for epoch in range(epochs):
         for batch in loader:
+            if single_use and epoch == epochs - 1 and len(calibration) < 50:
+                calibration.append(batch)
+            if schedule == "cosine" and total_steps:
+                current = steps + 1
+                factor = (
+                    min(current / warmup, 1.0)
+                    if warmup and current <= warmup
+                    else 0.5 * (1 + math.cos(math.pi * max(0, current - warmup) / max(1, total_steps - warmup)))
+                )
+                opt.param_groups[0]["lr"] = lr * factor
             with torch.autocast(device.type, dtype=dtype or torch.float32, enabled=dtype is not None):
                 out = model(*inputs(batch))
             opt.zero_grad()
@@ -80,7 +101,8 @@ def fit(
                     if monitor is not None:
                         monitor.scalar(previous, k.removesuffix("_loss"), value)
     if any(isinstance(m, nn.modules.batchnorm._BatchNorm) for m in model.modules()):
-        recompute_batchnorm(model, itertools.islice(loader, 50), lambda batch: model(*inputs(batch)))
+        samples = calibration if single_use else itertools.islice(loader, 50)
+        recompute_batchnorm(model, samples, lambda batch: model(*inputs(batch)))
     model.eval()
     return log
 

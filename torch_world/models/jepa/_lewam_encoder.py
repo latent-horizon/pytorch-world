@@ -37,23 +37,29 @@ class LeWAMEncoder(nn.Module):
     match a torchvision ResNet18 with its pooling/classifier removed.
     """
 
-    def __init__(self, crop_size: int | None = 202):
+    def __init__(self, crop_size: int | None = 202, *, compact: bool = False):
         super().__init__()
-        if crop_size is not None and crop_size < 1:
-            raise ValueError("crop_size must be positive or None")
+        min_size = 9 if compact else 33
+        if crop_size is not None and crop_size < min_size:
+            raise ValueError(f"crop_size must be at least {min_size} or None")
         self.crop_size = crop_size
+        self.compact = compact
         stages = []
         inputs = 64
         for outputs, stride in ((64, 1), (128, 2), (256, 2), (512, 2)):
             stages.append(nn.Sequential(_ResidualBlock(inputs, outputs, stride), _ResidualBlock(outputs, outputs, 1)))
             inputs = outputs
-        self.trunk = nn.Sequential(
-            nn.Conv2d(3, 64, 7, 2, 3, bias=False),
-            nn.GroupNorm(16, 64),
-            nn.ReLU(inplace=True),
-            nn.MaxPool2d(3, 2, 1),
-            *stages,
+        stem = (
+            (nn.Conv2d(3, 64, 3, 1, 1, bias=False), nn.GroupNorm(16, 64), nn.ReLU(inplace=True), nn.Identity())
+            if compact
+            else (
+                nn.Conv2d(3, 64, 7, 2, 3, bias=False),
+                nn.GroupNorm(16, 64),
+                nn.ReLU(inplace=True),
+                nn.MaxPool2d(3, 2, 1),
+            )
         )
+        self.trunk = nn.Sequential(*stem, *stages)
         for module in self.trunk.modules():
             if isinstance(module, nn.Conv2d):
                 nn.init.kaiming_normal_(module.weight, mode="fan_out", nonlinearity="relu")
@@ -78,6 +84,8 @@ class LeWAMEncoder(nn.Module):
     def forward(self, pixels):
         fmap = self.kp_conv(self.trunk(self.crop(pixels)))
         _, _, h, w = fmap.shape
+        if min(h, w) < 2:
+            raise ValueError("Spatial softmax requires at least a 2x2 feature map")
         attention = fmap.flatten(2).softmax(-1)
         x = torch.linspace(-1, 1, w, device=fmap.device, dtype=fmap.dtype).repeat(h)
         y = torch.linspace(-1, 1, h, device=fmap.device, dtype=fmap.dtype).repeat_interleave(w)

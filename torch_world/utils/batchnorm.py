@@ -10,9 +10,25 @@ def recompute_batchnorm(model: nn.Module, inputs: Iterable, forward: Callable):
 
     Running averages lag behind features that move during training; call this before evaluating in eval mode.
     """
-    training = model.training
-    if not training:
+    states = {m: m.training for m in model.modules()}
+    if model.training:
+        targets = [
+            m
+            for m in model.modules()
+            if isinstance(m, nn.modules.batchnorm._BatchNorm) and m.training and m.track_running_stats
+        ]
+    else:
         model.train()
+        allowed = {m for m in model.modules() if m.training}
+        for m, state in states.items():
+            m.train(state)
+        targets = [
+            m
+            for m in allowed
+            if isinstance(m, nn.modules.batchnorm._BatchNorm)
+            and m.track_running_stats
+            and (not list(m.parameters(recurse=False)) or any(p.requires_grad for p in m.parameters(recurse=False)))
+        ]
     momenta = {}
     snapshots = []
 
@@ -23,13 +39,11 @@ def recompute_batchnorm(model: nn.Module, inputs: Iterable, forward: Callable):
             norm.reset_running_stats()
             norm.momentum = None
 
-    hooks = [
-        m.register_forward_pre_hook(start_calibration)
-        for m in model.modules()
-        if isinstance(m, nn.modules.batchnorm._BatchNorm) and m.training and m.track_running_stats
-    ]
+    hooks = [m.register_forward_pre_hook(start_calibration) for m in targets]
     try:
         if hooks:
+            for m in targets:
+                m.train(True)
             for x in inputs:
                 forward(x)
     except BaseException:
@@ -41,5 +55,5 @@ def recompute_batchnorm(model: nn.Module, inputs: Iterable, forward: Callable):
             hook.remove()
         for norm, momentum in momenta.items():
             norm.momentum = momentum
-        if not training:
-            model.eval()
+        for m, state in states.items():
+            m.train(state)

@@ -28,7 +28,9 @@ out = model(z, actions, states, embodiment)         # {"loss", "tf_loss", "rollo
 actions = planner(model, z[:, :1], goal, states=states[:, :1], embodiment=ids)
 ```
 
-`forward` takes encoder features, so they can be precomputed. During rollouts, states past the given ones repeat the last known state. `cost` is L1.
+`forward` accepts precomputed features. For T frames, supply T − 1 actions, optionally followed by a padding action. Training samples a valid starting frame for a rollout of up to `rollout_steps` transitions. Evaluation starts from the first frame. The first prediction already contributes to the teacher-forced loss. The rollout loss covers later targets, with gradients stopped through predictions fed back as inputs. With only one transition, the total loss is the teacher-forced loss and the rollout metric reports that same error. During rollouts, states past the given ones repeat the last known state. `cost` is L1.
+
+To start CEM from a demonstration, pass `initial_mean` to the planner with shape `(B, horizon, action_dim)`. Set `keep_mean=True` on `CEM` to include the current mean among the candidates at every iteration.
 
 ## Reference
 

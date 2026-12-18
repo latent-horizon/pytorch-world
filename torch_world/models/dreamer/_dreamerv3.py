@@ -157,8 +157,10 @@ class DreamerV3(WorldModel):
         min_std: float = 0.1,
         max_std: float = 1.0,
         actor_grad: str = "dynamics",
+        soft_continuation: bool = False,
         sample: bool = False,
         cost_on: str = "full",
+        replay_coef: float = 0.0,
     ):
         super().__init__()
         if cost_on not in ("stoch", "deter", "full"):
@@ -169,6 +171,10 @@ class DreamerV3(WorldModel):
         self.unimix, self.free_nats, self.dyn_coef, self.rep_coef = unimix, free_nats, dyn_coef, rep_coef
         self.horizon, self.discount, self.lam, self.entropy_coef = horizon, discount, lam, entropy_coef
         self.slow_reg, self.retnorm_decay, self.min_std, self.max_std = slow_reg, retnorm_decay, min_std, max_std
+        if replay_coef < 0:
+            raise ValueError("replay_coef must be nonnegative")
+        self.replay_coef = replay_coef
+        self.soft_continuation = soft_continuation
         self.actor_grad, self.sample, self.cost_on = actor_grad, sample, cost_on
         self.feat_dim = feat = deter_dim + stoch * classes
         if encoder is None:
@@ -210,7 +216,7 @@ class DreamerV3(WorldModel):
         probs = logp.exp()
         idx = torch.multinomial(probs.flatten(0, -2), 1).view(probs.shape[:-1]) if sample else probs.argmax(-1)
         onehot = F.one_hot(idx, self.classes).to(probs)
-        return (onehot + probs - probs.detach()).flatten(-2)
+        return (onehot + (probs - probs.detach())).flatten(-2)
 
     def initial(self, batch_size: int) -> Tensor:
         """The learned initial model state ``(batch_size, feat_dim)``: ``tanh`` of a learned ``h``, and the mode of
@@ -324,7 +330,8 @@ class DreamerV3(WorldModel):
         continue flags ``cont`` ``(N,)`` default to 1. Neither loss updates the world model."""
         start = start.detach()
         states, actions = self.imagine(start, frozen=True)
-        conts = (_frozen(self.cont, states[:, 1:]).squeeze(-1) > 0).to(start)  # the mode, as in the reference
+        logits = _frozen(self.cont, states[:, 1:]).squeeze(-1)
+        conts = logits.sigmoid() if self.soft_continuation else (logits > 0).to(start)
         rewards = two_hot_inv(_frozen(self.reward, states[:, 1:]), self.bins)
         values = self.value(states, frozen=True)
         rets = self.lambda_returns(rewards, conts, values)
@@ -352,7 +359,18 @@ class DreamerV3(WorldModel):
         critic = -(two_hot(rets.detach(), self.bins) * logits).sum(-1)
         critic = critic - self.slow_reg * (two_hot(slow, self.bins) * logits).sum(-1)
         critic = (weight * critic).mean()
-        return {"critic_loss": critic, "actor_loss": actor, "entropy": entropy.mean().detach()}
+        losses = {"critic_loss": critic, "actor_loss": actor, "entropy": entropy.mean().detach()}
+        if self.replay_coef:
+            losses["bootstrap"] = rets[:, 0].detach()
+        return losses
+
+    def _replay_value_loss(self, posts: Tensor, rewards: Tensor, terminated: Tensor, bootstrap: Tensor) -> Tensor:
+        with torch.no_grad():
+            returns = self.lambda_returns(rewards, 1 - terminated.to(rewards), bootstrap)
+            slow = self.value(posts[:, :-1], slow=True)
+            target = two_hot(returns, self.bins) + self.slow_reg * two_hot(slow, self.bins)
+        logits = self.critic(posts[:, :-1]).log_softmax(-1)
+        return -(target * logits).sum(-1).mean()
 
     # ----- training -----
 
@@ -384,6 +402,10 @@ class DreamerV3(WorldModel):
         loss = loss + out["reward_loss"] + out["continue_loss"]
         cont = torch.cat([torch.ones_like(terminated[:, :1]), 1 - terminated], 1)
         out.update(self.actor_critic_loss(posts.flatten(0, 1), cont.flatten()))
+        if self.replay_coef:
+            bootstrap = out.pop("bootstrap").reshape_as(cont)
+            out["replay_value_loss"] = self._replay_value_loss(posts, rewards, terminated, bootstrap)
+            loss = loss + self.replay_coef * out["replay_value_loss"]
         return {"loss": loss + out["critic_loss"] + out["actor_loss"], **out}
 
     def param_groups(self, lr: float = 1e-4, actor_lr: float = 3e-5, critic_lr: float = 3e-5) -> list[dict]:

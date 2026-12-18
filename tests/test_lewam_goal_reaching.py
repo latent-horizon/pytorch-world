@@ -97,7 +97,8 @@ def test_horizon_planner_is_bounded_nonmutating_and_preserves_best_cost():
         planner(m, z, g, steps_to_goal=torch.ones(2))
 
 
-def test_gradient_planner_numerical_parity_with_upstream():
+@pytest.mark.parametrize("rollout_steps", [3, 6])
+def test_gradient_planner_numerical_parity_with_upstream(rollout_steps):
     location = os.getenv("LEWAM_REFERENCE")
     if not location:
         pytest.skip("Set LEWAM_REFERENCE for audited upstream parity")
@@ -136,7 +137,7 @@ def test_gradient_planner_numerical_parity_with_upstream():
     ref.model = Adapter()
     ref.num_proposals = 3
     ref.frameskip = 2
-    ref.rollout_steps = 3
+    ref.rollout_steps = rollout_steps
     ref.H_max = 4
     ref.plan_goal_time = True
     ref.exec_actions_per_plan = 2
@@ -151,11 +152,120 @@ def test_gradient_planner_numerical_parity_with_upstream():
     ref._flow_generator = lambda device: generator
     z, g = torch.randn(2, 2, 8), torch.randn(2, 8)
     pad = torch.tensor([[True, False], [False, False]])
-    left = torch.tensor([1.0, 3.0])
+    left = torch.tensor([1.0, float(rollout_steps)])
     expected = ref._gradient_plan(z, pad, g, left)
     # Upstream accumulates model gradients; our API intentionally does not.
     m.zero_grad(set_to_none=True)
-    ours = LeWAMHorizonPlanner(num_samples=3, horizon=4, refinement_steps=3)
-    actual = ours(m, z, g, history_pad=pad, steps_to_goal=left, generator=torch.Generator().manual_seed(9))
+    ours = LeWAMHorizonPlanner(num_samples=3, horizon=4, refinement_steps=3, noise_horizon=ref.rollout_steps)
+    local_rng = torch.Generator().manual_seed(9)
+    actual = ours(m, z, g, history_pad=pad, steps_to_goal=left, generator=local_rng)
+    assert torch.equal(local_rng.get_state(), generator.get_state())
     torch.testing.assert_close(actual, m.denormalize_actions(expected, clamp=True), atol=2e-6, rtol=1e-5)
     assert all(p.grad is None for p in m.parameters())
+
+
+@pytest.mark.parametrize("refinements", [0, 5])
+def test_paper_planner_consumes_the_same_draws_as_full_horizon(refinements):
+    m = model()
+    planner = LeWAMHorizonPlanner(num_samples=3, horizon=4, refinement_steps=refinements, noise_horizon=3)
+    actual = torch.Generator().manual_seed(9)
+    expected = torch.Generator().manual_seed(9)
+    z, goal = torch.randn(2, 2, 8), torch.randn(2, 8)
+    for remaining in [3, 2, 1]:
+        planner(m, z, goal, steps_to_goal=torch.full((2,), remaining), generator=actual)
+        for _ in range(3):
+            torch.randn(6, 4, 2, generator=expected)
+        if refinements:
+            for _ in range(3):
+                torch.randn(6, 1, 8, generator=expected)
+        assert torch.equal(actual.get_state(), expected.get_state())
+
+
+def test_paper_planner_can_return_unclipped_actions():
+    m = model()
+    m.action_mean.fill_(5)
+    planner = LeWAMHorizonPlanner(num_samples=2, horizon=4, refinement_steps=0, noise_horizon=2)
+    history, goal = torch.zeros(1, 2, 8), torch.zeros(1, 8)
+    for clamp in (True, False):
+        actions = planner(
+            m, history, goal, steps_to_goal=torch.ones(1), generator=torch.Generator().manual_seed(0), clamp=clamp
+        )
+        assert actions.eq(1).all() if clamp else actions.gt(1).all()
+    with pytest.raises(ValueError, match="noise horizon"):
+        planner(m, history, goal, steps_to_goal=torch.tensor([3]))
+
+
+def test_best_of_k_does_not_build_a_gradient_graph(monkeypatch):
+    m = model()
+    planner = LeWAMHorizonPlanner(num_samples=3, horizon=4, refinement_steps=0)
+    predict = m.predict_future
+
+    def checked(*args, **kwargs):
+        assert not torch.is_grad_enabled()
+        return predict(*args, **kwargs)
+
+    monkeypatch.setattr(m, "predict_future", checked)
+    planner(m, torch.zeros(1, 2, 8), torch.ones(1, 8), steps_to_goal=torch.tensor([4]))
+
+
+@pytest.mark.parametrize("refinement", [0, 1])
+def test_short_rollouts_preserve_goal_countdown_and_proposal_noise(monkeypatch, refinement):
+    m = model()
+    history, goal = torch.randn(2, 2, 8), torch.randn(2, 8)
+    times = []
+    sample = m.sample_actions
+
+    def record(*args, **kwargs):
+        times.append(kwargs["remaining"])
+        return sample(*args, **kwargs)
+
+    monkeypatch.setattr(m, "sample_actions", record)
+    states = []
+    for cap in (None, 2):
+        rng = torch.Generator().manual_seed(0)
+        planner = LeWAMHorizonPlanner(
+            num_samples=2, horizon=10, noise_horizon=5, rollout_limit=cap, refinement_steps=refinement
+        )
+        times.clear()
+        plan = planner(m, history, goal, steps_to_goal=[5, 1], generator=rng)
+        assert plan.shape[1] == (cap or 5) * m.frameskip
+        torch.testing.assert_close(times[0], torch.tensor([0.5, 0.5, 0.1, 0.1]))
+        torch.testing.assert_close(times[1], torch.tensor([0.4, 0.4, 0.1, 0.1]))
+        states.append(rng.get_state())
+    assert torch.equal(*states)
+    with pytest.raises(ValueError):
+        LeWAMHorizonPlanner(rollout_limit=0)
+
+
+def test_custom_goal_cost_selects_the_candidate_and_refines_with_gradients():
+    m = model()
+    history, goal = torch.randn(2, 2, 8), torch.randn(2, 8)
+    costs = []
+
+    def score(z, target):
+        torch.testing.assert_close(target, goal.repeat_interleave(3, 0))
+        loss = (z[:, 0] - target[:, 0]).square()
+        costs.append(loss)
+        return loss
+
+    planner = LeWAMHorizonPlanner(num_samples=3, refinement_steps=1, goal_cost=score)
+    planner(m, history, goal, steps_to_goal=[1, 2], generator=torch.Generator().manual_seed(0))
+    assert not costs[0].requires_grad and costs[1].requires_grad
+    torch.testing.assert_close(planner.last_diagnostics["warm_cost"], costs[0].reshape(2, 3).amin(1))
+    torch.testing.assert_close(planner.last_diagnostics["best_cost"], torch.stack(costs).reshape(-1, 2, 3).amin((0, 2)))
+
+
+def test_horizon_planner_gradient_clipping_is_batch_invariant():
+    m = model()
+    z = torch.randn(2, 2, 8, generator=torch.Generator().manual_seed(11))
+    g = torch.randn(2, 8, generator=torch.Generator().manual_seed(12))
+    g[1] = g[1] * 1e4
+
+    def deterministic_sample(history, goal, **kwargs):
+        return m.denormalize_actions(torch.zeros(len(history), m.chunk_size, m.action_dim))
+
+    m.sample_actions = deterministic_sample
+    planner = LeWAMHorizonPlanner(num_samples=2, horizon=4, refinement_steps=3, grad_clip=0.5, lr=0.1)
+    alone = planner(m, z[:1], g[:1], steps_to_goal=torch.tensor([2.0]))
+    batched = planner(m, z, g, steps_to_goal=torch.tensor([2.0, 2.0]))
+    torch.testing.assert_close(batched[:1], alone, atol=1e-6, rtol=1e-5)

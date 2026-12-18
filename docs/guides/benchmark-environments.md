@@ -1,6 +1,6 @@
 # Benchmark experiments
 
-`torch_world` works with 238 environments: 53 built-in tasks, 13 from OGBench, 28 from OCBench, 52 from the DeepMind Control Suite, Meta-World, ManiSkill and MyoSuite, 50 from RoboCasa and 42 from RoboDojo. `torch_world.envs` registers the 53 built-in tasks: 48 original task implementations (12 planning puzzles in five families, 13 mini-golf holes, 18 MuJoCo scenes, two Newton control systems and three Isaac Lab tabletop tasks) and benchmark recipes for the five original environments. It also registers 13 [OGBench](#ogbench) tasks, 28 [OCBench](#ocbench) tasks, 52 tasks from four [external suites](#external-suites) and 50 [RoboCasa](#robocasa) tasks, and serves policies to [RoboDojo](#robodojo). Every task runs through one experiment protocol: `run_experiment` trains a world model on random-action data and compares model-based planning with random actions. The [Environments](../environments/index.md) page lists every task by category; to add one, see [Bring your own environment](custom-environment.md).
+`torch_world` works with 368 environments: 53 built-in tasks, 13 from OGBench, 28 from OCBench, 52 from the DeepMind Control Suite, Meta-World, ManiSkill and MyoSuite, 130 from LIBERO, 50 from RoboCasa and 42 from RoboDojo. `torch_world.envs` registers the 53 built-in tasks: 48 original task implementations (12 planning puzzles in five families, 13 mini-golf holes, 18 MuJoCo scenes, two Newton control systems and three Isaac Lab tabletop tasks) and benchmark recipes for the five original environments. It also registers 13 [OGBench](#ogbench) tasks, 28 [OCBench](#ocbench) tasks, 52 tasks from four [external suites](#external-suites), 130 [LIBERO](#libero) tasks and 50 [RoboCasa](#robocasa) tasks, and serves policies to [RoboDojo](#robodojo). Every task runs through one experiment protocol: `run_experiment` trains a world model on random-action data and compares model-based planning with random actions. The [Environments](../environments/index.md) page lists every task by category; to add one, see [Bring your own environment](custom-environment.md).
 
 Scene geometry, observations, reward and success logic live in this repository. Isaac Lab supplies the Franka asset and simulation primitives; no upstream task configurations or task wrappers are used.
 
@@ -193,6 +193,41 @@ Copy `deploy.py` and `deploy.yml` from XPolicyLab's `policy/DP/` (a generic chun
 | `reset()` | clears the observations and calls `policy.reset()` when it exists |
 
 Train on RoboDojo's demonstrations with [`load_robodojo`](../datasets/trajectories.md#robodojo-episodes), as the [RoboDojo notebook](https://github.com/latent-horizon/pytorch-world/blob/main/examples/envs/robodojo.ipynb) does; it resizes frames with the same function, so the policy sees the same pixels in training and evaluation. RoboDojo's target robots are dual-arm (two ARX X5 arms by default); pass another dual-arm robot's `arm_dim` and `ee_dim` as `robot`.
+
+## LIBERO
+
+Install `pip install -e . hf-libero==0.1.6` in a separate virtual environment. This package requires MuJoCo below 3.4 and downloads simulator assets on first use.
+
+```python
+import torch
+from torch_world.envs import make
+
+with make("LIBERO/spatial/0", batch_size=2) as env:
+    print(env.instruction)
+    state = env.reset(seed=1)
+    next_state = env.step(torch.zeros(2, 7))
+```
+
+Each lane samples a saved initial state for the task. The state contains MuJoCo positions and velocities. By default, reset runs five zero-action steps before returning the observation, following the [LIBERO evaluation loop](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/8f1084e3132a39270c3a13ebe37270a43ece2a01/libero/lifelong/metric.py#L117-L124). These steps do not count toward the episode limit. Set `settle_steps=0` to start directly from the saved state. Set `observation="rgb"` for images from the `agentview` camera. The seven actions control translation, rotation and the gripper. Success gives reward 1 and ends the episode. The default time limit is 1,000 steps, adjustable with `max_episode_steps`.
+
+### Load a LIBERO demonstration
+
+Install `h5py` to read the original [LIBERO HDF5 files](https://huggingface.co/datasets/yifengzhu-hf/LIBERO-datasets). The [recording script](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/scripts/create_dataset.py) saves each observation after the action at the same index. `load_libero` drops the first action, reward and done flag so that action `t` moves observation `t` to observation `t + 1`.
+
+```python
+from torch_world.datasets import load_libero
+
+demo = load_libero("open_the_middle_drawer_of_the_cabinet_demo.hdf5", episode=0, size=64)
+pixels = demo["observations"].float() / 255
+current, following = pixels[:, :-1], pixels[:, 1:]
+actions = demo["actions"]
+```
+
+For T recorded images, `observations` contains upright uint8 agent views of shape `(1, T, 3, size, size)`. The `states` tensor contains seven arm joint angles and two gripper positions per image, distinct from the simulator's full state. `actions` has shape `(1, T - 1, 7)`. `rewards` and `terminated` have shape `(1, T - 1)`. Sample windows within each demonstration to preserve terminal boundaries.
+
+Pass `wrist=True` to `load_libero` for synchronized agent and wrist images. The first three channels are agent RGB and the last three are wrist RGB. In the simulator, `env.render_frame(camera="robot0_eye_in_hand")` reads the wrist view without changing the default camera or stepping the environment.
+
+The original recordings mark the final sample as successful. To train on the first step that solves the task, pass a `success` callback that checks one full simulator state at a time. The loader checks the HDF5 `states` array in order. State `i` precedes action `i`, so the first successful state at index `i` corresponds to image `i - 1`. The loader keeps the first `i` images and assigns reward 1 and termination to the last retained transition. It raises `ValueError` if no transition precedes success. If no stored state satisfies the callback, the loader preserves the recorded labels because the last post-action simulator state is unavailable.
 
 ## RoboCasa
 

@@ -133,3 +133,73 @@ def test_planner_sampling_controls_preserve_default_and_determinism():
     for kwargs in ({"noise_scale": -1}, {"noise_scale": float("nan")}, {"flow_steps": 0}, {"flow_steps": 1.5}):
         with pytest.raises(ValueError):
             LeWAMPlanner(**kwargs)
+
+
+def test_measured_state_training_masks_unavailable_history():
+    torch.manual_seed(5)
+    model = tiny(state_dim=2).eval()
+    for block in model.blocks:
+        nn.init.normal_(block.modulation[-1].weight, std=0.1)
+    pixels, actions = batch()
+    states = torch.randn(4, 5, 2)
+    pad = torch.tensor([[True, False]]).expand(4, -1)
+
+    def losses():
+        return model(
+            pixels,
+            actions,
+            states,
+            goal_pixels=pixels[:, -1],
+            goal_states=states[:, -1],
+            history_pad=pad,
+            generator=torch.Generator().manual_seed(0),
+        )
+
+    first = losses()
+    states[:, 0] += 100
+    second = losses()
+    for key in first:
+        torch.testing.assert_close(first[key], second[key])
+
+
+def test_partial_state_targets_ignore_terminal_padding():
+    model = tiny(state_dim=2)
+    pixels, actions = batch()
+    states = torch.randn(4, 5, 2)
+    valid = torch.tensor([[True, False, False]]).expand(4, -1)
+
+    def loss():
+        return model(
+            pixels,
+            actions,
+            states,
+            goal_pixels=pixels[:, 2],
+            goal_states=states[:, 2],
+            action_valid=valid,
+            state_valid=valid,
+            generator=torch.Generator().manual_seed(3),
+        )
+
+    expected = loss()
+    states[:, 3:] += 100
+    actions[:, 2:] += 100
+    actual = loss()
+    torch.testing.assert_close(actual["pred_loss"], expected["pred_loss"])
+    torch.testing.assert_close(actual["action_loss"], expected["action_loss"])
+
+
+def test_missing_state_does_not_replace_a_supervised_action():
+    model = tiny()
+    pixels, actions = batch()
+    valid = torch.tensor([[True, True, False]]).expand(len(pixels), -1)
+
+    def action_loss(mask):
+        return model(
+            pixels,
+            actions,
+            goal_pixels=pixels[:, -1],
+            state_valid=mask,
+            generator=torch.Generator().manual_seed(0),
+        )["action_loss"]
+
+    torch.testing.assert_close(action_loss(valid), action_loss(None))

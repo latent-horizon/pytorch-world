@@ -71,6 +71,17 @@ def test_categoricals_unimix_and_straight_through():
     assert logits.grad.abs().sum() > 0
 
 
+def test_matching_discrete_states_tie_exactly_for_planning():
+    model = dreamer(stoch=16, classes=16, cost_on="stoch")
+    logits = torch.zeros(2, 16, 16)
+    logits[0, :, 0] = 0.01
+    categorical = model._draw(model._dist(logits.flatten(1)), sample=False)
+    states = torch.cat([torch.zeros(2, model.deter_dim), categorical], dim=1)
+    costs = model.cost(states[:, None], states[1:])
+    assert costs.tolist() == [0, 0]
+    assert costs.argmin().item() == 0
+
+
 def test_shapes_rollout_and_filtering():
     model = dreamer().eval()
     obs, actions, _ = batch()
@@ -149,3 +160,38 @@ def test_cost_on_selects_part_of_the_state():
     assert torch.allclose(dreamer().cost(z, goal), torch.full((2,), 0.5))
     with pytest.raises(ValueError):
         dreamer(cost_on="pixels")
+
+
+@pytest.mark.parametrize("kwargs, continuation", [({}, 0.0), ({"soft_continuation": True}, 0.5)])
+def test_imagination_continuation_weights(kwargs, continuation):
+    model = dreamer(horizon=2, discount=0.9, **kwargs).eval()
+    with torch.no_grad():
+        model.cont[-1].weight.zero_()
+        model.cont[-1].bias.zero_()
+        loss = model.actor_critic_loss(model.initial(1))["critic_loss"]
+    expected = (1 + 0.9 * continuation) * torch.log(torch.tensor(float(len(model.bins))))
+    torch.testing.assert_close(loss, expected)
+
+
+def test_replay_value_uses_terminal_rewards_and_trains_critic():
+    model = dreamer(replay_coef=0.3)
+    obs, actions, rewards = batch()
+    done = torch.zeros_like(rewards)
+    done[:, -1] = 1
+    out = model(obs, actions, rewards, done)
+    assert out["replay_value_loss"].isfinite()
+    out["replay_value_loss"].backward()
+    assert model.critic[-1].weight.grad.abs().sum() > 0
+    assert all(p.grad is None for p in model.actor.parameters())
+    posts = model.encode(obs, actions)
+    with torch.no_grad():
+        model.critic[-1].bias.copy_(model.bins)
+    bootstrap = torch.ones_like(posts[..., 0])
+    first = model._replay_value_loss(posts, rewards, done, bootstrap)
+    second = model._replay_value_loss(posts, rewards, done, bootstrap * 0)
+    assert first < second
+    done.fill_(1)
+    first = model._replay_value_loss(posts, rewards, done, bootstrap)
+    second = model._replay_value_loss(posts, rewards, done, bootstrap * 0)
+    torch.testing.assert_close(first, second)
+    assert model._replay_value_loss(posts, rewards + 1, done, bootstrap) < first

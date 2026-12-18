@@ -1,6 +1,6 @@
 # Environments
 
-`torch_world` works with **238 environments** for training and evaluating world models: 53 built-in tasks in five categories, 13 from [OGBench](#ogbench), 28 from [OCBench](#ocbench), 20 from the [DeepMind Control Suite](#deepmind-control-suite), 10 from [Meta-World](#meta-world), 12 from [ManiSkill](#maniskill), 10 from [MyoSuite](#myosuite), 50 from [RoboCasa](#robocasa) and 42 from [RoboDojo](#robodojo). The 196 registered tasks are batched in `torch_world.envs` behind the same `reset` / `step` / `collect` interface, and each external suite's class builds any of its other tasks; RoboDojo's tasks run in RoboDojo's own evaluation client, which a torch-world policy serves. Each built-in task, except the seven harder puzzle levels and the mini-golf holes, has a notebook that trains LeWM and plans with CEM; OGBench, RoboCasa and RoboDojo each have one that trains a RoboJEPA baseline, OCBench has one that trains TD-MPC2 offline from its datasets, and DMControl, Meta-World, ManiSkill and MyoSuite each have one that trains TD-MPC2 online.
+`torch_world` works with **368 environments** for training and evaluating world models: 53 built-in tasks in five categories, 13 from [OGBench](#ogbench), 28 from [OCBench](#ocbench), 20 from the [DeepMind Control Suite](#deepmind-control-suite), 10 from [Meta-World](#meta-world), 12 from [ManiSkill](#maniskill), 10 from [MyoSuite](#myosuite), 130 from [LIBERO](#libero), 50 from [RoboCasa](#robocasa) and 42 from [RoboDojo](#robodojo). The 326 registered tasks are batched in `torch_world.envs` behind the same `reset` / `step` / `collect` interface, and each external suite's class builds any of its other tasks; RoboDojo's tasks run in RoboDojo's own evaluation client, which a torch-world policy serves. Each built-in task, except the seven harder puzzle levels and the mini-golf holes, has a notebook that trains LeWM and plans with CEM; OGBench, RoboCasa and RoboDojo each have one that trains a RoboJEPA baseline, OCBench has one that trains TD-MPC2 offline from its datasets, and DMControl, Meta-World, ManiSkill and MyoSuite each have one that trains TD-MPC2 online.
 
 The **Success** column shows a verified reference episode from `world.show_success()`: real simulator steps that end in the task's success condition. These references are privileged controllers or search, not model results.
 
@@ -17,9 +17,10 @@ The **Success** column shows a verified reference episode from `world.show_succe
 | [Meta-World](#meta-world) | `"manipulation"` | 10 | MuJoCo (Meta-World) |
 | [ManiSkill](#maniskill) | `"manipulation"` | 12 | SAPIEN (ManiSkill) |
 | [MyoSuite](#myosuite) | `"control"`, `"manipulation"`, `"navigation"` | 10 | MuJoCo (MyoSuite) |
+| [LIBERO](#libero) | `"manipulation"` | 130 | MuJoCo (robosuite) |
 | [RoboCasa](#robocasa) | `"manipulation"` | 50 | MuJoCo (robosuite) |
 | [RoboDojo](#robodojo) | evaluated by RoboDojo | 42 | Isaac Sim (RoboDojo) |
-| **Total** | | **238** | |
+| **Total** | | **368** | |
 
 ## Use an environment
 
@@ -362,6 +363,10 @@ world = MyoSuite("myoChallengeDieReorientP1-v0")            # any MyoSuite envir
 | ![pour_by_language task video](../assets/envs/robodojo/pour_by_language.gif){ width="120" loading=lazy } | `pour_by_language` | Open | — |
 
 Previews are RoboDojo's official task videos from [robodojo-benchmark.com](https://robodojo-benchmark.com), cropped to a square; `python examples/envs/render_benchmark_thumbnails.py robodojo` renders them. RoboDojo groups its tasks by the capability they test. **Demonstrations** marks the tasks with public training data; seven Open tasks have none and are evaluated only. Twelve Generalization tasks also have a `_random` variant with cluttered layouts. `torch_world.datasets.robodojo.ROBODOJO_TASKS` lists the task names.
+
+## LIBERO
+
+[LIBERO](https://libero-project.github.io/) specifies tabletop tasks with language instructions. Use `LIBERO/<suite>/<index>` with a zero-based task index. The `spatial`, `object`, `goal` and `10` suites each have 10 tasks. The `90` suite has 90. See the [installation and example](../guides/benchmark-environments.md#libero).
 
 ## RoboCasa
 

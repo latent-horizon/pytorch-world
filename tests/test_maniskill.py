@@ -92,6 +92,17 @@ def test_lanes_absorb_after_success_on_either_backend(fake_maniskill, monkeypatc
     assert all(e.closed for e in fake_maniskill)
 
 
+def test_success_at_time_limit_only_terminates_the_successful_lane(fake_maniskill):
+    from torch_world.envs import ManiSkill
+
+    with ManiSkill("Fake-v1", batch_size=2, max_episode_steps=1) as env:
+        env.reset(seed=0)
+        env.step(torch.tensor([[0.5], [0.0]]))
+        assert env.transition.success.tolist() == [True, False]
+        assert env.transition.terminated.tolist() == [True, False]
+        assert env.transition.truncated.tolist() == [False, True]
+
+
 def test_camera_observations_and_options(fake_maniskill, monkeypatch):
     from torch_world.envs import ManiSkill, get_spec, make
 

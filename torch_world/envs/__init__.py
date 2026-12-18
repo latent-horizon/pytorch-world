@@ -66,6 +66,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CATEGORIES",
+    "LIBERO",
     "QUALITY_PRESETS",
     "BenchmarkEnv",
     "DMControl",
@@ -118,6 +119,7 @@ def __getattr__(name):
         return RobotCube
     external = {
         "DMControl": "dmcontrol",
+        "LIBERO": "libero",
         "MetaWorld": "metaworld",
         "ManiSkill": "maniskill",
         "MyoSuite": "myosuite",
