@@ -23,6 +23,17 @@ def test_random_resets_are_contact_free_and_stationary(seed, without_shadows):
         assert torch.equal(env.state, start)
 
 
+def test_random_resets_keep_leading_lanes_invariant_to_batch_size(without_shadows):
+    with (
+        without_shadows(PushT(batch_size=1, size=16)) as single,
+        without_shadows(PushT(batch_size=6, size=16)) as batch,
+    ):
+        for seed in (1, 20072):
+            single.reset(generator=torch.Generator().manual_seed(seed))
+            batch.reset(generator=torch.Generator().manual_seed(seed))
+            torch.testing.assert_close(batch.state[:1], single.state, rtol=0, atol=0)
+
+
 def test_reset_preserves_explicit_contact_and_velocity():
     with PushT(size=16) as env:
         state = torch.tensor([[0.0, 0.014, 0.0, 0.0, 0.0, 0.01, -0.02]])

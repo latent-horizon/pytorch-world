@@ -28,6 +28,52 @@ def test_jepa_trains_video_encoder_before_freezing_it(monkeypatch):
     torch.testing.assert_close(encoder(frames[:2]), before, rtol=0, atol=0)
 
 
+def test_jepa_video_encoder_uses_fine_8x8_grid_and_temporal_masking():
+    from experiments.manipulation.jepa import video_encoder
+
+    encoder = video_encoder()
+    assert encoder.grid == (2, 8, 8)
+    tokens = encoder(torch.randn(2, 3, 2, 64, 64, generator=torch.Generator().manual_seed(0)))
+    assert tokens.shape == (2, 64, 192)
+    assert not torch.allclose(tokens[0], tokens[1])
+
+
+def test_jepa_train_encoder_warms_context_coeff_and_uses_temporal_mask(monkeypatch):
+    from experiments.manipulation.jepa import train_encoder
+    from experiments.manipulation.run import Windows
+    from torch_world.models import VJEPA21
+
+    rng = torch.Generator().manual_seed(0)
+    frames = torch.randint(256, (10, 3, 64, 64), generator=rng, dtype=torch.uint8)
+    data = Windows([(frames, torch.randn(9, 2, generator=rng))])
+    coeffs = []
+    original = VJEPA21.forward
+
+    def record(self, x, masks_enc, masks_pred, context_coeff=None):
+        coeffs.append(context_coeff)
+        return original(self, x, masks_enc, masks_pred, context_coeff=context_coeff)
+
+    monkeypatch.setattr(VJEPA21, "forward", record)
+    train_encoder(data, 4, seed=0)
+    assert coeffs[0] == 0.0 and coeffs[-1] == pytest.approx(0.5)
+    assert coeffs == sorted(coeffs) and coeffs[0] < coeffs[-1]
+
+
+def test_scratch_models_use_native_normalization_and_high_resolution_encoder():
+    from experiments.manipulation.run import build
+    from torch_world.models import VJEPA21Encoder
+    from torch_world.nn import VideoTokens
+
+    lewam = build("lewam", torch.randn(10, 2), None, control=True).eval()
+    assert lewam.encoder.crop_size == 58
+    fmap = lewam.encoder.kp_conv(lewam.encoder.trunk(lewam.encoder.crop(torch.zeros(1, 3, 64, 64))))
+    assert min(fmap.shape[-2:]) >= 4
+
+    encoder = VideoTokens(VJEPA21Encoder(img_size=16, patch_size=8, embed_dim=32, depth=4, num_heads=4, num_frames=2))
+    robo = build("robojepa", torch.randn(10, 2), encoder, control=True)
+    assert isinstance(robo.proj, torch.nn.Linear) and robo.normalize_output
+
+
 def test_jepa_pilot_trains_once_without_hub_or_saved_weights(monkeypatch):
     from contextlib import nullcontext
     from types import SimpleNamespace

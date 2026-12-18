@@ -253,3 +253,19 @@ def test_custom_goal_cost_selects_the_candidate_and_refines_with_gradients():
     assert not costs[0].requires_grad and costs[1].requires_grad
     torch.testing.assert_close(planner.last_diagnostics["warm_cost"], costs[0].reshape(2, 3).amin(1))
     torch.testing.assert_close(planner.last_diagnostics["best_cost"], torch.stack(costs).reshape(-1, 2, 3).amin((0, 2)))
+
+
+def test_horizon_planner_gradient_clipping_is_batch_invariant():
+    m = model()
+    z = torch.randn(2, 2, 8, generator=torch.Generator().manual_seed(11))
+    g = torch.randn(2, 8, generator=torch.Generator().manual_seed(12))
+    g[1] = g[1] * 1e4
+
+    def deterministic_sample(history, goal, **kwargs):
+        return m.denormalize_actions(torch.zeros(len(history), m.chunk_size, m.action_dim))
+
+    m.sample_actions = deterministic_sample
+    planner = LeWAMHorizonPlanner(num_samples=2, horizon=4, refinement_steps=3, grad_clip=0.5, lr=0.1)
+    alone = planner(m, z[:1], g[:1], steps_to_goal=torch.tensor([2.0]))
+    batched = planner(m, z, g, steps_to_goal=torch.tensor([2.0, 2.0]))
+    torch.testing.assert_close(batched[:1], alone, atol=1e-6, rtol=1e-5)

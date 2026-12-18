@@ -129,7 +129,9 @@ class LeWAMHorizonPlanner:
                     optimizer.zero_grad(set_to_none=True)
                     plan.grad = torch.autograd.grad(loss, plan)[0]
                     if self.grad_clip:
-                        torch.nn.utils.clip_grad_norm_([plan], self.grad_clip)
+                        grad = plan.grad.view(b, -1)
+                        norms = grad.norm(dim=1, keepdim=True)
+                        grad.mul_((self.grad_clip / norms.clamp_min(1e-6)).clamp_max(1.0))
                     optimizer.step()
                     if self.action_clip:
                         with torch.no_grad():

@@ -14,9 +14,9 @@ def test_pusht_checkpoints_match_stopping_at_each_budget(tmp_path, name):
     data = BalancedWindows([(frames, torch.rand(50, 2, generator=rng))], chunk=5)
     encoder = train_encoder(data, 1) if name == "robojepa" else None
     checkpoints = {step: tmp_path / f"{step}.pt" for step in (1, 2)}
-    train(name, data, 2, encoder, control=True, seed=1, checkpoints=checkpoints)
+    train(name, data, 2, encoder, control=True, seed=1, checkpoints=checkpoints, batch_size=4)
     for step, path in checkpoints.items():
-        expected, _ = train(name, data, step, encoder, control=True, seed=1)
+        expected, _ = train(name, data, step, encoder, control=True, seed=1, batch_size=4)
         actual = load_model(path, name, data.actions, "cpu")
         assert not actual.training
         torch.testing.assert_close(actual.state_dict(), expected.model.state_dict(), rtol=0, atol=0)
@@ -60,6 +60,7 @@ def test_pusht_scaling_reuses_baseline_and_changes_only_robojepa_horizon(monkeyp
 
     def load(path, name, actions, device):
         assert path == tmp_path / f"{name}-1-5000.pt"
+        loaded.append(name)
         return models[name]
 
     def play(world, group, horizon, policy, device):
@@ -72,10 +73,12 @@ def test_pusht_scaling_reuses_baseline_and_changes_only_robojepa_horizon(monkeyp
     monkeypatch.setattr(pusht_scaling, "load_cases", lambda root: ([case], [case] * 10, [case] * 10))
     monkeypatch.setattr(pusht_scaling, "load_model", load)
     monkeypatch.setattr(pusht_ab, "Dynamics", lambda batch: nullcontext(SimpleNamespace(batch_size=batch)))
-    monkeypatch.setattr(pusht_ab, "rank", lambda *args: scores)
+    monkeypatch.setattr(pusht_ab, "rank", lambda *args, **kwargs: scores)
     monkeypatch.setattr(pusht_ab, "play", play)
     for horizon in (2, 20):
+        loaded = []
         path = pusht_scaling.evaluate_curve(tmp_path, tmp_path, 1, 5000, horizon, "cpu")
+        assert loaded == (["lewam", "robojepa"] if horizon == 2 else ["robojepa"])
         with path.open() as file:
             rows = list(csv.DictReader(file))
         assert len(rows) == (80 if horizon == 2 else 20)
@@ -85,6 +88,23 @@ def test_pusht_scaling_reuses_baseline_and_changes_only_robojepa_horizon(monkeyp
             assert r["updates"] == "5000"
             assert r["cem_horizon"] == (str(horizon) if robo else "")
             assert float(r["agreement"]) == (0.6 if robo else 0.9)
+
+
+def test_real_robojepa_multi_horizon_cem_rollout_runs_unmocked():
+    from experiments.manipulation.control import Controller
+    from experiments.manipulation.jepa import STRIDE, video_encoder
+    from experiments.manipulation.run import build
+    from torch_world.nn import VideoTokens
+
+    encoder = VideoTokens(video_encoder(), normalize=True).eval()
+    model = build("robojepa", torch.zeros(10, 2), encoder, control=True, chunk=STRIDE).eval()
+    frames = torch.randint(256, (2, 3, 64, 64), dtype=torch.uint8, generator=torch.Generator().manual_seed(0))
+    for horizon in (2, 10):
+        policy = Controller(model, 2, cem_horizon=horizon, cem_samples=4, cem_elites=2, cem_iterations=1)
+        act = policy.episode(frames, 5)
+        with torch.no_grad():
+            action = act(frames)
+        assert action.shape == (2, 1, 2) and action.isfinite().all() and action.abs().max() <= 1
 
 
 def test_pusht_scaling_records_cover_all_budgets_and_the_original_cases():

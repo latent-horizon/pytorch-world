@@ -45,6 +45,10 @@ class Windows:
         self.goal_steps = min(GOAL_HORIZON, int(lengths.median()) // chunk)
         self.starts = ((lengths + 1).cumsum(0) - lengths - 1)[episode].to(device)
         self.ends = ((lengths + 1).cumsum(0)[episode] - 1).to(device)
+        self.episode_lengths = lengths.to(device)
+        counts = lengths - chunk + 1
+        self.episode_starts = (counts.cumsum(0) - counts).to(device)
+        self.window_episode = episode.to(device)
         pooled = torch.cat([features(x) for x in self.pixels.split(128)])
         self.keys = torch.cat([pooled[self.frames_at[:, 0]], pooled[self.ends]], 1)
 
@@ -129,7 +133,7 @@ def build(name, actions, backbone, *, control=False, chunk=CHUNK):
     if name == "lewam":
         if control:
             return SampledLeWAM(
-                LeWAMEncoder(crop_size=None),
+                LeWAMEncoder(crop_size=58, compact=True),
                 dim,
                 goal_type="sampled",
                 history=2,
@@ -158,11 +162,15 @@ def build(name, actions, backbone, *, control=False, chunk=CHUNK):
         )
     if name == "robojepa":
         if isinstance(backbone, VideoTokens):
-            model = RoboJEPA(
-                embed_dim=backbone.dim, action_dim=dim, predictor_dim=192, depth=4, num_heads=4, encoder=backbone
+            return RoboJEPA(
+                embed_dim=backbone.dim,
+                action_dim=dim,
+                predictor_dim=192,
+                depth=4,
+                num_heads=4,
+                encoder=backbone,
+                normalize_output=True,
             )
-            model.proj = nn.Sequential(model.proj, nn.LayerNorm(backbone.dim, elementwise_affine=False))
-            return model
         return RoboJEPA(
             embed_dim=384,
             action_dim=dim,
@@ -171,6 +179,7 @@ def build(name, actions, backbone, *, control=False, chunk=CHUNK):
             num_heads=4,
             rollout_steps=2 if control else CHUNK,
             encoder=PatchTokens(backbone, size=56, normalize=True),
+            normalize_output=True,
         )
     if name == "dreamerv3":
         return DreamerV3(
@@ -186,7 +195,19 @@ def build(name, actions, backbone, *, control=False, chunk=CHUNK):
     raise ValueError(name)
 
 
-def train(name, data, updates, backbone=None, *, control=False, seed=0, checkpoints=None):
+def train(
+    name,
+    data,
+    updates,
+    backbone=None,
+    *,
+    control=False,
+    seed=0,
+    checkpoints=None,
+    schedule=None,
+    warmup=0,
+    batch_size=32,
+):
     torch.manual_seed(seed)
     device = data.pixels.device
     model = build(name, data.actions.cpu(), backbone, control=control, chunk=data.chunk).to(device)
@@ -206,7 +227,7 @@ def train(name, data, updates, backbone=None, *, control=False, seed=0, checkpoi
         return pixels.float() / 255, actions
 
     rng = torch.Generator().manual_seed(seed)
-    batches = torch.randint(len(data.keys), (updates, 32), generator=rng).to(device)
+    batches = torch.randint(len(data.keys), (updates, batch_size), generator=rng).to(device)
     if control and name == "dreamerv3":
         loss = train_actor(model, data, batches)
         return Controller(model.eval(), data.actions.size(-1)), loss
@@ -231,6 +252,8 @@ def train(name, data, updates, backbone=None, *, control=False, seed=0, checkpoi
         inputs=inputs,
         lr=1.5e-4 if sampled else 5e-4,
         step=save_step if checkpoints else None,
+        schedule=schedule,
+        warmup=warmup,
     )
     if sampled:
         with torch.no_grad():

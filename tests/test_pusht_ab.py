@@ -39,6 +39,90 @@ def test_pusht_balanced_windows_cover_each_horizon_without_crossing_episodes():
     torch.testing.assert_close(batch["goal_pixels"], visual_input(goal))
 
 
+def test_pusht_balanced_windows_validates_lengths_and_supports_variable_long_episodes():
+    from experiments.manipulation.control import visual_input
+    from experiments.manipulation.pusht_ab import BalancedWindows
+
+    def trajectory(length, offset):
+        t = torch.arange(length + 1) + offset
+        return t[:, None, None, None].expand(-1, 3, 8, 8).byte(), t[:-1, None].float()
+
+    with pytest.raises(ValueError, match="actions"):
+        BalancedWindows([trajectory(30, 0), trajectory(50, 100)], chunk=5)
+
+    data = BalancedWindows([trajectory(50, 0), trajectory(60, 100)], chunk=5)
+    batch = data.lewam_batch(torch.arange(len(data.keys)), generator=torch.Generator().manual_seed(0))
+    steps = (batch["remaining"] * 10).round().long()
+    start = batch["actions"][:, 0, 0].long()
+    ep = torch.cat([torch.zeros(46, dtype=torch.long), torch.ones(56, dtype=torch.long)])
+    assert torch.equal(start // 100, ep)
+    limits = torch.where(ep == 0, 50, 60)
+    assert ((start % 100) + 5 * steps <= limits).all()
+    goal = (start + steps * 5)[:, None, None, None].expand(-1, 3, 8, 8).byte()
+    torch.testing.assert_close(batch["goal_pixels"], visual_input(goal))
+
+
+def test_pusht_contact_catches_final_substep_touch():
+    pytest.importorskip("mujoco")
+    from experiments.manipulation.pusht_ab import contacts
+    from torch_world.envs import PushT
+
+    with PushT(batch_size=1, size=16, control_dt=0.01) as world:
+        world.reset(torch.tensor([[0.0, 0.0159, 0.0, 0.0, 0.0]]))
+        assert world.data[0].ncon == 0
+        with contacts(world) as touched:
+            world.step(torch.tensor([[0.0, -1.0]]))
+            assert touched.tolist() == [True]
+
+
+def test_pusht_rank_supports_robojepa_only_and_custom_horizon():
+    pytest.importorskip("mujoco")
+    from experiments.manipulation.jepa import STRIDE, video_encoder
+    from experiments.manipulation.pusht_ab import Dynamics, collect_slot, rank
+    from experiments.manipulation.run import build
+    from experiments.manipulation.tasks import PUSH_T, environment
+    from torch_world.nn import VideoTokens
+
+    with environment(PUSH_T) as env:
+        sample = collect_slot(env, 0, 100, False)
+    encoder = VideoTokens(video_encoder(), normalize=True).eval()
+    robo = build("robojepa", sample["actions"], encoder, control=True, chunk=STRIDE).eval()
+    with Dynamics(4) as world:
+        lewam_score, robo_score = rank(world, [sample], 25, (None, robo), "cpu", probe_steps=2)
+    assert lewam_score is None
+    assert 0 <= robo_score["pairwise_agreement"][0] <= 1 and robo_score["valid_pairs"][0] >= 1
+
+
+def test_pusht_evaluate_matches_train_and_held_out_horizons_for_arm_b(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from experiments.manipulation import pusht_ab
+    from experiments.manipulation.control import Controller
+
+    seen_horizons = []
+    case = {"seed": 7, "pixels": torch.arange(26), "actions": torch.zeros(50, 2)}
+    scores = [{"pairwise_agreement": [0.8], "valid_pairs": [10]} for _ in range(2)]
+    monkeypatch.setattr(pusht_ab, "Dynamics", lambda batch: nullcontext(SimpleNamespace(batch_size=batch)))
+    monkeypatch.setattr(pusht_ab, "rank", lambda *args, **kwargs: scores)
+    monkeypatch.setattr(
+        pusht_ab,
+        "play",
+        lambda world, group, horizon, policy, device: (
+            seen_horizons.append(horizon),
+            [{"success": 0, "steps": 50, "contact_step": 0, "block_mm": 10.0}],
+        )[1],
+    )
+    direct = Controller(object(), 2)
+    robo = Controller(object(), 2)
+    for arm, expected in (("A", {25, 20}), ("B", {25})):
+        seen_horizons.clear()
+        pusht_ab.evaluate(
+            tmp_path / f"{arm}.csv", [case], [case], direct, robo, "cpu", 1, lambda *a: None, seed=0, arm=arm
+        )
+        assert set(seen_horizons) == expected
+
+
 def test_pusht_contact_excludes_walls_and_counts_only_the_first_touch():
     pytest.importorskip("mujoco")
     from experiments.manipulation.pusht_ab import contacts

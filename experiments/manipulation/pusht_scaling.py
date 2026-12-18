@@ -5,7 +5,7 @@ import torch
 
 from experiments.manipulation.control import Controller
 from experiments.manipulation.jepa import STRIDE, train_encoder, video_encoder
-from experiments.manipulation.pusht_ab import evaluate, load_cases, training_windows
+from experiments.manipulation.pusht_ab import enable_determinism, evaluate, load_cases, training_windows
 from experiments.manipulation.run import build, train
 from torch_world.nn import VideoTokens
 
@@ -29,18 +29,29 @@ def fit_curve(root, output, seed, name, device):
     print(f"model={name} seed={seed} loss={loss:.6f}", flush=True)
 
 
-def evaluate_curve(root, output, seed, updates, horizon, device):
+def evaluate_curve(root, output, seed, updates, horizon, device, *, cem_samples=32, cem_elites=6, cem_iterations=3):
     train_set, seen, held_out = load_cases(root)
     actions = torch.cat([case["actions"] for case in train_set])
-    direct = load_model(output / f"lewam-{seed}-{updates}.pt", "lewam", actions, device)
+    direct = (
+        Controller(load_model(output / f"lewam-{seed}-{updates}.pt", "lewam", actions, device), 2)
+        if horizon == 2
+        else None
+    )
     robo = load_model(output / f"robojepa-{seed}-{updates}.pt", "robojepa", actions, device)
     path = output / f"rollouts-{seed}-{updates}-{horizon}.csv"
     evaluate(
         path,
         seen,
         held_out,
-        Controller(direct, 2),
-        Controller(robo, 2, cem_horizon=horizon),
+        direct,
+        Controller(
+            robo,
+            2,
+            cem_horizon=horizon,
+            cem_samples=cem_samples,
+            cem_elites=cem_elites,
+            cem_iterations=cem_iterations,
+        ),
         device,
         10,
         print,
@@ -59,10 +70,25 @@ if __name__ == "__main__":
     mode.add_argument("--train", choices=("robojepa", "lewam"))
     mode.add_argument("--updates", type=int, choices=BUDGETS)
     parser.add_argument("--horizon", type=int, choices=HORIZONS, default=2)
+    parser.add_argument("--cem-samples", type=int, default=32)
+    parser.add_argument("--cem-elites", type=int, default=6)
+    parser.add_argument("--cem-iterations", type=int, default=3)
+    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args()
     torch.set_num_threads(2)
+    enable_determinism()
     args.output.mkdir(exist_ok=True, parents=True)
     if args.train:
-        fit_curve(args.root, args.output, args.seed, args.train, "cuda")
+        fit_curve(args.root, args.output, args.seed, args.train, args.device)
     else:
-        evaluate_curve(args.root, args.output, args.seed, args.updates, args.horizon, "cuda")
+        evaluate_curve(
+            args.root,
+            args.output,
+            args.seed,
+            args.updates,
+            args.horizon,
+            args.device,
+            cem_samples=args.cem_samples,
+            cem_elites=args.cem_elites,
+            cem_iterations=args.cem_iterations,
+        )

@@ -90,13 +90,13 @@ class PushT(MujocoEnv, LegacyEnvironment):
     def reset(self, state: Tensor | None = None, generator: torch.Generator | None = None) -> Tensor:
         """A random block pose and pusher position from the reference's ranges, or the given ``state``."""
         if state is None:
-            pending = self.data
-            while pending:
-                u = torch.rand(len(pending), 5, generator=generator).double()
-                pixels = torch.cat([50 + 400 * u[:, :2], 100 + 300 * u[:, 2:4], 4 * math.pi * (u[:, 4:] - 0.5)], 1)
-                for d, row in zip(pending, self.from_reference(pixels).numpy()):
-                    self._place(d, row)
-                pending = [d for d in pending if d.ncon]
+            for d in self.data:
+                while True:
+                    u = torch.rand(1, 5, generator=generator).double()
+                    pixels = torch.cat([50 + 400 * u[:, :2], 100 + 300 * u[:, 2:4], 4 * math.pi * (u[:, 4:] - 0.5)], 1)
+                    self._place(d, self.from_reference(pixels).numpy()[0])
+                    if not d.ncon:
+                        break
         else:
             for d, row in zip(self.data, state.double().cpu().numpy()):
                 self._place(d, row)

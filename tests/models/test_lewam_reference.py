@@ -80,14 +80,34 @@ def test_window_loss_joint_encoder_batch_and_validity():
 
 
 def test_keypoint_encoder_shape_crop_and_eval_repeatability():
-    encoder = LeWAMEncoder(crop_size=32).eval()
-    x = torch.randn(2, 3, 40, 40)
+    encoder = LeWAMEncoder(crop_size=64).eval()
+    x = torch.randn(2, 3, 72, 72, generator=torch.Generator().manual_seed(0))
     with torch.no_grad():
         a, b = encoder(x), encoder(x)
+        zeros = encoder(torch.zeros_like(x))
     assert a.shape == (2, 64) and a.abs().max() <= 1
     torch.testing.assert_close(a, b)
+    assert not torch.allclose(a, zeros)
     with pytest.raises(ValueError, match="crop_size"):
-        encoder(torch.randn(2, 3, 16, 16))
+        encoder(torch.randn(2, 3, 32, 32))
+    with pytest.raises(ValueError, match="crop_size"):
+        LeWAMEncoder(crop_size=32)
+    with pytest.raises(ValueError, match="2x2"):
+        LeWAMEncoder(crop_size=None)(torch.randn(2, 3, 32, 32))
+
+
+def test_compact_keypoint_encoder_preserves_spatial_resolution_on_64px():
+    encoder = LeWAMEncoder(crop_size=58, compact=True).eval()
+    x = torch.randn(2, 3, 64, 64, generator=torch.Generator().manual_seed(1))
+    with torch.no_grad():
+        fmap = encoder.kp_conv(encoder.trunk(encoder.crop(x)))
+        out = encoder(x)
+        other = encoder(torch.zeros_like(x))
+    assert fmap.shape == (2, 32, 8, 8)
+    assert out.shape == (2, 64) and out.abs().max() <= 1
+    assert not torch.allclose(out, other)
+    with pytest.raises(ValueError, match="crop_size"):
+        LeWAMEncoder(crop_size=8, compact=True)
 
 
 @pytest.mark.parametrize("goal_type", ["terminal", "sampled"])

@@ -59,40 +59,60 @@ def collect_shard(root, shard, shards, demos=500, starts=100):
 
 
 class BalancedWindows(Windows):
-    def lewam_batch(self, indices):
+    def __init__(self, demos, device="cpu", *, rewards=None, chunk=STRIDE):
+        super().__init__(demos, device, rewards=rewards, chunk=chunk)
+        if (self.episode_lengths < GOAL_HORIZON * chunk).any():
+            raise ValueError(f"BalancedWindows requires at least {GOAL_HORIZON * chunk} actions per episode")
+
+    def lewam_batch(self, indices, *, generator=None):
         device = indices.device
-        shifts = torch.arange(len(indices), device=device) + torch.randint(GOAL_HORIZON, (), device=device)
+        shifts = torch.arange(len(indices), device=device) + torch.randint(
+            GOAL_HORIZON, (), device=device, generator=generator
+        )
         horizon = shifts.remainder(GOAL_HORIZON) + 1
-        slots = LONG - self.chunk + 1
-        available = LONG - horizon * self.chunk + 1
-        start = (torch.rand(len(indices), device=device) * available).long()
-        return super().lewam_batch(indices // slots * slots + start, horizon=horizon)
+        ep = self.window_episode[indices]
+        available = self.episode_lengths[ep] - horizon * self.chunk + 1
+        start = (torch.rand(len(indices), device=device, generator=generator) * available).long()
+        return super().lewam_batch(self.episode_starts[ep] + start, horizon=horizon)
 
 
 @contextmanager
 def contacts(world):
     mj = world.mujoco
     previous = mj.get_mjcb_control()
+    original_step = world.step
     lanes = {id(d): i for i, d in enumerate(world.data)}
     touched = torch.zeros(world.batch_size, dtype=torch.bool)
     pusher = world.model.body("pusher").id
     block = world.model.body("block").id
 
+    def check(model, data, lane):
+        if data.ncon and not touched[lane]:
+            for contact in data.contact:
+                if set(model.geom_bodyid[contact.geom]) == {pusher, block}:
+                    touched[lane] = True
+                    break
+
     def record(model, data):
         if previous is not None:
             previous(model, data)
-        if data.ncon and id(data) in lanes:
-            lane = lanes[id(data)]
+        if id(data) in lanes:
+            check(model, data, lanes[id(data)])
+
+    def stepped(action):
+        result = original_step(action)
+        for lane, data in enumerate(world.data):
             if not touched[lane]:
-                for contact in data.contact:
-                    if set(model.geom_bodyid[contact.geom]) == {pusher, block}:
-                        touched[lane] = True
-                        break
+                mj.mj_collision(world.model, data)
+                check(world.model, data, lane)
+        return result
 
     mj.set_mjcb_control(record)
+    world.step = stepped
     try:
         yield touched
     finally:
+        world.step = original_step
         mj.set_mjcb_control(previous)
 
 
@@ -147,16 +167,16 @@ def play(world, samples, horizon, policy, device):
             pixels = world.pixels()
 
 
-def candidates(world, sample, horizon):
+def candidates(world, sample, horizon, *, steps=STRIDE):
     actions = sample["actions"][:horizon]
     rng = torch.Generator().manual_seed(sample["seed"])
     count = world.batch_size
-    noise = torch.randn(count, STRIDE, 2, generator=rng)
-    plans = (actions[-STRIDE:] + noise * torch.linspace(0, 0.5, count)[:, None, None]).clamp(-1, 1)
+    noise = torch.randn(count, steps, 2, generator=rng)
+    plans = (actions[-steps:] + noise * torch.linspace(0, 0.5, count)[:, None, None]).clamp(-1, 1)
     plans[-2] = 0
     plans[-1] = -plans[0]
     world.reset(torch.as_tensor(sample["qpos"]).expand(count, -1))
-    for action in actions[:-STRIDE]:
+    for action in actions[:-steps]:
         world.step(action.expand(count, -1))
     for action in plans.unbind(1):
         world.step(action)
@@ -170,24 +190,32 @@ def candidates(world, sample, horizon):
 
 
 @torch.no_grad()
-def rank(world, samples, horizon, models, device):
-    plans, actual = zip(*(candidates(world, s, horizon) for s in samples), strict=True)
+def rank(world, samples, horizon, models, device, *, probe_steps=STRIDE):
+    plans, actual = zip(*(candidates(world, s, horizon, steps=probe_steps) for s in samples), strict=True)
     actions = torch.stack(plans).flatten(0, 1).to(device)
     actual = torch.stack(actual)
     count = world.batch_size
-    t = horizon - STRIDE
-    pixels = torch.stack([s["pixels"][[t - STRIDE, t - 2, t - 1, t, horizon]] for s in samples]).to(device)
+    t = horizon - probe_steps
     lewam, robo = models
-    z = lewam.encode(visual_input(pixels[:, [0, 3, 4]]))
-    history = z[:, :2].repeat_interleave(count, 0)
-    prediction = lewam.predict_future(history, F.pad(actions, (0, 0, 0, STRIDE)))[:, 0]
-    cost = (prediction - z[:, 2].repeat_interleave(count, 0)).square().mean(-1)
-    z = robo.encode(pixels[:, 1:])
-    past = torch.stack([s["actions"][t - 2 : t] for s in samples]).to(device)
-    controls = torch.cat([past.repeat_interleave(count, 0), actions], 1)
-    rollout = robo.rollout(z[:, :3].repeat_interleave(count, 0), controls)
-    robo_cost = robo.cost(rollout, z[:, 3].repeat_interleave(count, 0))
-    return [ranking_metrics(c.cpu().view_as(actual), actual) for c in (cost, robo_cost)]
+    lewam_score = None
+    if lewam is not None:
+        if probe_steps != STRIDE:
+            raise ValueError("LeWAM ranking requires probe_steps == STRIDE")
+        pixels = torch.stack([s["pixels"][[t - STRIDE, t, horizon]] for s in samples]).to(device)
+        z = lewam.encode(visual_input(pixels))
+        history = z[:, :2].repeat_interleave(count, 0)
+        prediction = lewam.predict_future(history, F.pad(actions, (0, 0, 0, STRIDE)))[:, 0]
+        cost = (prediction - z[:, 2].repeat_interleave(count, 0)).square().mean(-1)
+        lewam_score = ranking_metrics(cost.cpu().view_as(actual), actual)
+    ctx_start = max(0, t - 2)
+    ctx_indices = [*range(ctx_start, t + 1), horizon]
+    pixels = torch.stack([s["pixels"][ctx_indices] for s in samples]).to(device)
+    z = robo.encode(pixels)
+    past = torch.stack([s["actions"][ctx_start:t] for s in samples]).to(device)
+    controls = torch.cat([past.repeat_interleave(count, 0), actions], 1) if t > ctx_start else actions
+    rollout = robo.rollout(z[:, :-1].repeat_interleave(count, 0), controls)
+    robo_cost = robo.cost(rollout, z[:, -1].repeat_interleave(count, 0))
+    return [lewam_score, ranking_metrics(robo_cost.cpu().view_as(actual), actual)]
 
 
 def load_sample(path):
@@ -218,8 +246,15 @@ def training_windows(train_set, arm, device):
     return windows(examples, device, chunk=STRIDE)
 
 
+def enable_determinism():
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+    torch.use_deterministic_algorithms(True, warn_only=True)
+
+
 def run(root, arm, seed, output, *, device="cuda", demos=500, starts=100, batch=10, updates=5000, encoder_updates=2000):
     torch.set_num_threads(2)
+    enable_determinism()
     start = time.monotonic()
 
     def report(message):
@@ -231,30 +266,40 @@ def run(root, arm, seed, output, *, device="cuda", demos=500, starts=100, batch=
     data = training_windows(train_set, arm, device)
     report(f"windows={len(data.keys)}")
     encoder = train_encoder(data, encoder_updates, seed=seed)
-    robo, loss = train("robojepa", data, updates, encoder, control=True, seed=seed)
+    warmup = max(1, updates // 10) if updates > 1 else 0
+    schedule = "cosine" if updates > 1 else None
+    robo, loss = train("robojepa", data, updates, encoder, control=True, seed=seed, schedule=schedule, warmup=warmup)
     report(f"robojepa_loss={loss:.6f}")
-    direct, loss = train("lewam", data, updates, control=True, seed=seed)
+    direct, loss = train("lewam", data, updates, control=True, seed=seed, schedule=schedule, warmup=warmup)
     report(f"lewam_loss={loss:.6f}")
     del data
     evaluate(output, seen, held_out, direct, robo, device, batch, report, arm=arm, seed=seed)
 
 
 def evaluate(output, seen, held_out, direct, robo, device, batch, report, *, seed, arm=None, updates=None):
+    train_horizon = (
+        TRAIN_GOAL if arm == "A" or any(len(s["pixels"]) <= PUSH_T_GOAL_STEP for s in seen) else PUSH_T_GOAL_STEP
+    )
     with output.open("w") as file, Dynamics(batch) as world, Dynamics(16) as simulator:
         writer = None
-        for split, samples, horizon in (("held_out", held_out, PUSH_T_GOAL_STEP), ("train", seen, TRAIN_GOAL)):
-            direct.goal_steps = horizon // STRIDE
-            policies = [direct]
-            for steps in (0, 5):
-                planner = LeWAMHorizonPlanner(refinement_steps=steps)
-                policies.append(Controller(direct.model, 2, direct.goal_steps, planner=planner))
-            policies.append(robo)
-            controllers = dict(zip(POLICIES, policies, strict=True))
-            if robo.cem_horizon != 2:
+        for split, samples, horizon in (("held_out", held_out, PUSH_T_GOAL_STEP), ("train", seen, train_horizon)):
+            if direct is None or robo.cem_horizon != 2:
                 controllers = {"robojepa": robo}
+                lewam_model = None
+                probe_steps = min(robo.cem_horizon, horizon)
+            else:
+                direct.goal_steps = horizon // STRIDE
+                policies = [direct]
+                for steps in (0, 5):
+                    planner = LeWAMHorizonPlanner(refinement_steps=steps)
+                    policies.append(Controller(direct.model, 2, direct.goal_steps, planner=planner))
+                policies.append(robo)
+                controllers = dict(zip(POLICIES, policies, strict=True))
+                lewam_model = direct.model
+                probe_steps = STRIDE
             for i in range(0, len(samples), batch):
                 group = samples[i : i + batch]
-                rankings = rank(simulator, group, horizon, (direct.model, robo.model), device)
+                rankings = rank(simulator, group, horizon, (lewam_model, robo.model), device, probe_steps=probe_steps)
                 for name, policy in controllers.items():
                     stats = rankings[int(policy is robo)]
                     results = play(world, group, horizon, policy, device)
@@ -287,5 +332,6 @@ if __name__ == "__main__":
     parser.add_argument("arm", choices=("A", "B"))
     parser.add_argument("seed", type=int)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args()
     run(**vars(args))
