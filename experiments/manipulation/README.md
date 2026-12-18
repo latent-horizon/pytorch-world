@@ -1,5 +1,57 @@
 # Visual planning on five control and manipulation tasks
 
+## Three-model Push-T comparison (LeWAM, LeWM, RoboJEPA)
+
+After fixing BatchNorm calibration, per-episode planner gradient clipping, single-step contact detection, LeWAM's 64 px encoder resolution (`compact=True`, 8×8 feature map), and RoboJEPA's 8×8 multi-block encoder pretraining, we re-evaluated **LeWAM**, **LeWM** and **RoboJEPA** from random initialization across three training seeds (`0, 1, 2`) on the same 500 extended 64 px trajectories (`B`) and paired start–goal cases.
+
+Each model trains for **15,000 updates** with cosine learning-rate decay and 10% linear warmup (`batch_size=32`, `lr=5e-4`). RoboJEPA first pretrains its 8×8 V-JEPA 2.1 encoder for **5,000 updates** before freezing it. Unlike earlier runs, both `train` (100 cases) and `held_out` (100 cases) use matched **25-action goals**.
+
+### Results across three seeds
+
+The [4,200 rollouts](pusht_compare.csv) share all 100 held-out start–goal hashes and all 100 training start hashes with [pusht_ab.csv](pusht_ab.csv). Each cell reports the mean over 300 rollouts per split in **train / held-out** order.
+
+| Controller | Success | Ranking (5-step) | Block error (mm) | Contact | Held-out by seed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LeWAM direct | 12.0% / 23.0% | 89.0% / 87.4% | 76.0 / 77.9 | 100.0% / 100.0% | 25, 24, 20 |
+| LeWAM best of 32 | 34.0% / 29.7% | 89.0% / 87.4% | 38.6 / 43.8 | 100.0% / 100.0% | 27, 30, 32 |
+| LeWAM gradient | **35.7% / 34.0%** | 89.0% / 87.4% | **32.0 / 34.8** | 99.7% / 100.0% | 37, 29, 36 |
+| LeWM CEM (300/30/30, open-loop 25) | 4.3% / 3.7% | **91.8% / 87.5%** | 90.1 / 90.5 | 72.7% / 63.3% | 4, 4, 3 |
+| LeWM MPC (300/30/10, receding h=5) | 5.3% / 2.0% | **91.8% / 87.5%** | 93.8 / 93.5 | 52.0% / 45.0% | 2, 2, 2 |
+| RoboJEPA CEM (h=2, 32/6/3) | 2.0% / 1.3% | 64.5% / 62.5% | 94.0 / 93.9 | 29.7% / 31.3% | 1, 1, 2 |
+| RoboJEPA CEM (h=5, 64/12/4, path) | 2.3% / 1.0% | 64.5% / 62.5% | 91.1 / 91.8 | 39.0% / 33.0% | 0, 0, 3 |
+
+### Held-out ridge pose probes (3-seed mean)
+
+Linear ridge probes fit on the 100 training cases (sampled every 5 steps through action 25) and scored on the 100 held-out cases:
+
+| Model | Pusher $R^2$ $(x, y)$ | Block $R^2$ $(x, y)$ | Block angle median error | Feature std |
+| --- | ---: | ---: | ---: | ---: |
+| LeWAM (compact 8×8) | **0.992 / 0.991** | **0.921 / 0.916** | **63.0°** | 0.877 |
+| LeWM (8×8 CLS) | 0.979 / 0.984 | 0.849 / 0.846 | 71.9° | 0.935 |
+| RoboJEPA (8×8 V-JEPA, 5k enc) | 0.607 / 0.563 | 0.879 / 0.868 | 67.7° | 0.690 |
+
+### Findings and comparison with paper-scale reproductions
+
+- **Fixes substantially improved LeWAM on every seed.** Against the pre-fix 15k baseline in C (identical 300 held-out rollouts), LeWAM gradient rose from **21.7% → 34.0%** (+12.3 pp; 68 gained, 31 lost, block error 55.0 → 34.8 mm), best-of-32 rose from **22.0% → 29.7%** (+7.7 pp; 54 gained, 31 lost), and direct rose from **14.7% → 23.0%** (+8.3 pp; 49 gained, 24 lost). Gradient refinement now beats best-of-32 (+4.3 pp, 9.0 mm lower block error).
+- **Matched 25-action goals erase Experiment C's apparent generalization gap.** With both splits evaluated at action 25, LeWAM gradient achieves **35.7% train vs 34.0% held-out** (block error 32.0 vs 34.8 mm).
+- **LeWM learns strong dynamics but pure CEM struggles at 500 random-poke demos.** LeWM matches LeWAM's 5-step ranking (**87.5% held-out**, **91.8% train**) and achieves 0.98 pusher / 0.85 block $R^2$, yet reaches only 3.7% with open-loop CEM without a learned policy prior. By contrast, [examples/action/lewm.ipynb](../../examples/action/lewm.ipynb) reaches **77% reached / 74% final** using the paper's 224 px ViT-tiny model trained for ~26 GPU-hours on **18,685 expert episodes**, and the released 224 px LeWAM checkpoint reaches **96.7%** below.
+- **RoboJEPA representations improved markedly but frozen self-supervised features still fail to plan here.** Upgrading to 8×8 patches and multi-block masking raised pusher $R^2$ ~10× (from ~0.06 to 0.59) and block $R^2$ from 0.74 to 0.87, yet 5-step ranking stayed at 62.5% and held-out success at 1.0–1.3%.
+
+All nine training runs, all held-out evaluations, and 280 of 300 training evaluations ran on `NVIDIA A100-PCIE-40GB` on Myriad; the resumed final 20 training cases of seed 0 ran on `Tesla V100-PCIE-32GB`.
+
+### Reproduce
+
+```bash
+export MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
+for seed in 0 1 2; do
+    for model in lewm lewam robojepa; do
+        python -m experiments.manipulation.pusht_compare data compare "$seed" --train "$model"
+    done
+    python -m experiments.manipulation.pusht_compare data compare "$seed" --evaluate
+done
+awk 'FNR == 1 && NR > 1 { next } 1' compare/rollouts-*.csv > pusht_compare.csv
+```
+
 ## Push-T training budgets and planning horizons
 
 **C** measures training duration using experiment B's 500 extended trajectories, balanced LeWAM goals and training seeds 0, 1 and 2. Each model starts from random weights once per seed. RoboJEPA keeps its encoder frozen after 2,000 pretraining updates. Each predictor or joint model trains continuously for 50,000 updates. Snapshots at 5,000, 15,000, 30,000 and 50,000 updates share the optimizer history. Batch normalization is recalibrated on a copy with the training random stream restored afterwards.
