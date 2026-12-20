@@ -1,0 +1,705 @@
+\documentclass{article}
+
+\usepackage[preprint]{neurips_2025}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, calc}
+
+\definecolor{s2green}{HTML}{66C2A5}
+\definecolor{s2orange}{HTML}{FC8D62}
+\definecolor{s2blue}{HTML}{8DA0CB}
+\definecolor{s2pink}{HTML}{E78AC3}
+\definecolor{s2lime}{HTML}{A6D854}
+\definecolor{s2yellow}{HTML}{FFD92F}
+\definecolor{s2tan}{HTML}{E5C494}
+\definecolor{s2gray}{HTML}{B3B3B3}
+\definecolor{ink}{HTML}{262626}
+\definecolor{linkblue}{HTML}{2B5C9E}
+
+\hypersetup{colorlinks=true, linkcolor=linkblue, citecolor=linkblue, urlcolor=linkblue}
+
+\lstdefinestyle{tw}{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{ink}\bfseries,
+  commentstyle=\color{ink!55}\itshape,
+  stringstyle=\color{s2orange!70!black},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=lines,
+  rulecolor=\color{ink!25},
+  framesep=4pt,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  aboveskip=6pt,
+  belowskip=4pt,
+}
+
+\newcommand{\lib}{\texttt{torch\_world}}
+\newcommand{\pct}[1]{#1\%}
+\newcommand{\ci}[2]{\,{\color{ink!60}\scriptsize[#1,\,#2]}}
+\newcommand{\best}[1]{\textbf{#1}}
+
+\title{torch-world: A Library and Benchmark\\for Latent World Models in PyTorch}
+
+\author{
+  Kleyton da Costa \\
+  Latent Horizon \\
+  \url{https://github.com/latent-horizon/pytorch-world}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+World models that learn to predict in a latent space and plan by imagining rollouts are multiplying quickly, yet each
+arrives in its own codebase, with its own data pipeline, planner and evaluation protocol, so two papers rarely measure
+the same thing. We present \lib{}, an open-source PyTorch library that puts these models on one interface. Every model
+implements \texttt{encode} and \texttt{predict} on a shared \texttt{WorldModel} class and inherits \texttt{rollout} and
+\texttt{cost}; every planner is a function of \texttt{(model, z, goal)}; every environment is a registered
+\texttt{BenchmarkEnv}. On this interface the library implements 26 models, from LeWM, PLDM and DINO-WM to TD-MPC2,
+DreamerV3 and world action models, with a median of 88 lines of code each, together with 10 planners, 7 anti-collapse
+and contrastive objectives, and 196 environments over 11 simulator back-ends. We pair the library with a benchmark
+protocol (one dataset, one task distribution, binomial confidence intervals and a random-action floor) and report
+controlled comparisons of models, encoders, planners, hierarchy and stochasticity, a reproduction study against the
+original papers, and two case studies run end to end with the library: a swap of the anti-collapse regularizer across
+13 navigation and puzzle tasks, and latent planning in a 13-hole mini-golf game. The comparisons expose findings that
+single-model papers cannot: no representation probe predicts planning success, the regularizer that plans best to
+distant goals plans worst on short puzzles, and planning with an ensemble of seeds counters the planner's exploitation
+of model error without retraining.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+A world model predicts how an environment evolves under an agent's actions. Learned from pixels and used for planning,
+it lets an agent choose actions by imagining their consequences instead of trying them
+\citep{ha2018worldmodels,hafner2019planet,lecun2022path}. Two families now dominate. Reconstruction-based models such as
+DreamerV3 \citep{hafner2023dreamerv3} and value-aware models such as TD-MPC2 \citep{hansen2024tdmpc2} learn latents that
+decode pixels or predict reward. Joint-embedding predictive architectures (JEPAs) predict the next latent directly and
+keep that latent from collapsing with a regularizer, a frozen encoder or a target network
+\citep{zhou2025dinowm,sobal2025pldm,maes2026lewm}. The second family alone produced more than twenty variants in the last
+two years, which change the regularizer, add hierarchy, sample futures, adapt at test time or factor out distractors.
+
+Each of these papers ships its own code. The encoder, predictor, training loop, planner, environment, dataset and
+success criterion all differ, often in ways the paper does not report. As a result the literature has many numbers and
+few comparisons: when a new model beats LeWM on Two-Rooms, it is rarely clear whether the gain comes from the model, the
+planner's horizon, the dataset or the definition of success. Reinforcement learning faced a similar problem and answered
+it with shared interfaces and reference implementations \citep{towers2024gymnasium,raffin2021sb3,huang2022cleanrl,bou2023torchrl};
+latent world models have no equivalent.
+
+\lib{} fills that gap. Its contributions are:
+\begin{itemize}
+  \item \textbf{One interface for world models} (\S\ref{sec:design}). A model implements \texttt{encode} and
+  \texttt{predict} under fixed tensor contracts; rollouts, planning costs, training, checkpointing and evaluation come
+  from the library. A new model is a short file: the 26 implemented models have a median of 88 lines of code.
+  \item \textbf{Shared parts} (\S\ref{sec:library}): encoders, predictors, anti-collapse regularizers and masks; CEM,
+  MPPI, gradient and hierarchical planners; 196 registered environments over 11 back-ends, from built-in PyTorch
+  puzzles to MuJoCo, DM Control, OGBench, ManiSkill, Meta-World, MyoSuite and RoboCasa; and representation probes and
+  control metrics.
+  \item \textbf{A benchmark protocol and controlled comparisons} (\S\ref{sec:benchmark}). Models are compared on one
+  dataset and one task distribution, with 95\% Wilson intervals and a random-action floor, and each comparison changes
+  one factor: the model, the encoder, the planner, hierarchy or stochasticity. A reproduction study checks each model
+  against its paper.
+  \item \textbf{Two case studies} (\S\ref{sec:cases}), each a single directory of code and results: a controlled swap of
+  the anti-collapse regularizer on 13 navigation and puzzle tasks, and latent planning in a mini-golf game, where we
+  trace failures to the planner's exploitation of model error and remove part of them with a seed ensemble.
+\end{itemize}
+Every number in this paper comes from an executed notebook or an experiment directory in the repository.
+
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Latent world models.} Planning in a learned latent space goes back to PlaNet \citep{hafner2019planet} and
+World Models \citep{ha2018worldmodels}. DreamerV3 \citep{hafner2023dreamerv3} trains an actor-critic in imagination;
+TD-MPC2 \citep{hansen2024tdmpc2} plans with MPPI over a value-aware latent. JEPA world models drop the decoder.
+DINO-WM \citep{zhou2025dinowm} plans over frozen DINOv2 features \citep{oquab2024dinov2}; PLDM \citep{sobal2025pldm}
+trains a reward-free encoder with VICReg \citep{bardes2022vicreg}; LeWM \citep{maes2026lewm} trains end to end from
+pixels with SIGReg \citep{balestriero2025lejepa}. Recent variants add sparsity \citep{kuang2026lpwm}, flow matching
+\citep{huo2026flowjepa}, variational predictors \citep{huang2026varjepa}, test-time adaptation \citep{wang2026adajepa},
+object-level masking \citep{nam2026causaljepa}, controllability factorization \citep{byrd2026cfjepa}, successor features
+\citep{bagatella2026tdjepa}, hierarchy \citep{zhang2026hwm,zhang2026hjepa}, multiple embodiments
+\citep{zholus2026robojepa}, latent maps \citep{ren2026svreg} and joint action generation
+\citep{fu2026lewam,ye2026dreamzero,sun2026vlajepa}. \lib{} implements all of them on one interface.
+
+\paragraph{Libraries and benchmarks.} Gymnasium \citep{towers2024gymnasium} standardized the environment interface;
+Stable-Baselines3 \citep{raffin2021sb3}, CleanRL \citep{huang2022cleanrl} and TorchRL \citep{bou2023torchrl} did the same
+for model-free agents. Benchmarks such as D4RL \citep{fu2020d4rl}, OGBench \citep{park2025ogbench}, DM Control
+\citep{tassa2018dmc}, Meta-World \citep{yu2019metaworld}, ManiSkill3 \citep{tao2024maniskill3}, MyoSuite
+\citep{caggiano2022myosuite} and RoboCasa \citep{nasiriany2024robocasa} supply tasks and data but no world models. The
+world-model papers above each release a separate codebase. \lib{} sits between these: it adapts the benchmarks to one
+pixel-and-action contract and implements the models against it, so that models, planners and tasks can be combined
+freely.
+
+\section{Design}
+\label{sec:design}
+
+\begin{figure}[t]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/architecture.tex}}
+  \caption{\textbf{Architecture of \lib{}.} Data enters as pixel and action sequences. A \texttt{WorldModel} implements
+  \texttt{encode} and \texttt{predict}; \texttt{forward} returns a loss whose terms \texttt{utils.fit} logs. Planners
+  see the model only through the inherited \texttt{rollout} and \texttt{cost}, and their actions close the loop with
+  the environment. Every component in the row below is shared across models.}
+  \label{fig:architecture}
+\end{figure}
+
+\lib{} is built around a small set of contracts (Figure~\ref{fig:architecture}). A model, a planner or an environment
+that keeps them can be combined with every other part of the library.
+
+\paragraph{Tensors.} Tensors are batch-first and time-second: pixels $(B,T,C,H,W)$, actions $(B,T,A)$ and latents
+$(B,T,\dots)$. Latents may be a vector per frame or a set of patch tokens; the planning cost reduces over the trailing
+dimensions.
+
+\paragraph{World models.} A \texttt{WorldModel} implements three methods. \texttt{encode} maps pixels to latents;
+\texttt{predict} maps latents and actions to next latents, teacher forced, so that $z_{:,t}$ and $a_{:,t}$ predict
+$z_{:,t+1}$ for every $t$; \texttt{forward} returns a dictionary with a scalar \texttt{loss} and its named components.
+The model declares a context length \texttt{history}. From these the base class derives \texttt{rollout}, which unrolls
+\texttt{predict} autoregressively over an action sequence within a sliding window of \texttt{history} latents, and
+\texttt{cost}, the distance between a predicted and a goal latent. Listing~\ref{lst:lewm} shows LeWM
+\citep{maes2026lewm}: the three methods take 15 lines.
+
+\begin{figure}[t]
+\begin{lstlisting}[style=tw, caption={The methods of \texttt{LeWM}, abridged from \texttt{torch\_world/models/jepa/\_lewm.py}. Rollouts, planning costs, training and checkpointing are inherited.}, label={lst:lewm}, captionpos=b]
+class LeWM(WorldModel):
+    def encode(self, pixels):                       # (B, T, C, H, W) -> (B, T, D)
+        return self.projector(self.encoder(pixels.flatten(0, 1))).unflatten(0, pixels.shape[:2])
+    def predict(self, z, actions):                  # teacher forced: z[:, t], a[:, t] -> z[:, t + 1]
+        T = z.size(1)
+        h = self.predictor(z + self.pos_embed[:, :T], self.action_encoder(actions), is_causal=True)
+        return self.pred_proj(h.flatten(0, 1)).unflatten(0, (z.size(0), T))
+    def forward(self, pixels, actions):
+        z = self.encode(pixels)
+        pred = self.predict(z[:, : self.history], actions[:, : self.history])
+        mse = (pred - z[:, 1 : self.history + 1]).square().mean()
+        sigreg = self.sigreg(z.transpose(0, 1))
+        return {"loss": mse + self.lamb * sigreg, "pred_loss": mse, "sigreg_loss": sigreg}
+\end{lstlisting}
+\end{figure}
+
+\paragraph{Planners.} A planner is a callable \texttt{planner(model, z, goal)} that returns actions of shape
+$(B, H, A)$ for a horizon $H$, and it may use the model only through \texttt{rollout} and \texttt{cost}. The constraint
+is what makes planners interchangeable: CEM \citep{deboer2005cem}, MPPI \citep{williams2017mppi}, GRASP
+\citep{psenka2026grasp} and the hierarchical planner run unchanged on every model, and a receding-horizon wrapper turns
+any of them into a closed-loop policy.
+
+\paragraph{Environments and data.} An environment subclasses \texttt{BenchmarkEnv}, which returns pixel observations
+and accepts continuous actions in batch, and is registered with an \texttt{EnvSpec}; task variants are registered on top
+of it. Optional simulators are imported inside their adapter module, so \texttt{import torch\_world} never requires
+MuJoCo, ManiSkill or Isaac Lab. A dataset is any PyTorch dataset of dictionaries with \texttt{pixels} and
+\texttt{actions}, or an episode tensor wrapped by \texttt{TrajectoryDataset}.
+
+\paragraph{Training, checkpoints and evaluation.} \texttt{utils.fit} trains any model, logging every output named
+\texttt{loss} or \texttt{*\_loss}, with mixed precision, gradient clipping and pluggable monitors such as TensorBoard; \texttt{utils} also provides EMA targets. A model saved with
+\texttt{hub.save\_pretrained} stores a \texttt{\{class, kwargs\}} specification of public names, so it is rebuilt from
+the library without pickled code and can be pushed to the Hugging Face Hub. \texttt{evaluation.goal\_reaching} runs a
+planner in an environment against goal images and reports success with a Wilson interval.
+
+\section{What the library contains}
+\label{sec:library}
+
+\begin{table}[t]
+  \centering
+  \caption{\textbf{Models in \lib{}}, grouped by use. Every model meets the \texttt{WorldModel} or representation
+  interface, is tested for shapes, finite loss, gradients and (for world models) a planning call, and has an executed
+  notebook.}
+  \label{tab:models}
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{5.1cm} X@{}}
+    \toprule
+    & model & what it adds \\
+    \midrule
+    \multirow{15}{*}{\rotatebox{90}{\scriptsize world models}}
+    & LeWM \citep{maes2026lewm} & end to end from pixels: next-embedding MSE plus SIGReg \\
+    & PLDM \citep{sobal2025pldm} & reward-free latent dynamics unrolled open loop, VICReg \\
+    & LpWM \citep{kuang2026lpwm} & sparse, non-negative latents (RDMReg) \\
+    & Flow-JEPA \citep{huo2026flowjepa} & flow-matching predictor that samples futures \\
+    & Variational JEPA \citep{huang2026varjepa} & Gaussian predictor; variance as uncertainty \\
+    & AdaJEPA \citep{wang2026adajepa} & adapts its predictor while planning \\
+    & Causal-JEPA \citep{nam2026causaljepa} & object-level dynamics over slots \\
+    & CF-JEPA \citep{byrd2026cfjepa} & controllable and distractor parts of the latent \\
+    & TD-JEPA \citep{bagatella2026tdjepa} & zero-shot RL from successor features \\
+    & HWM, H-JEPA \citep{zhang2026hwm,zhang2026hjepa} & two levels: waypoints and macro-actions \\
+    & RoboJEPA \citep{zholus2026robojepa} & one predictor for many robots and cameras \\
+    & RegJEPA \citep{ren2026svreg} & any regularizer; SVReg and Slow SVReg latent maps \\
+    & DINO-WM \citep{zhou2025dinowm} & dynamics over frozen DINOv2 patch features \\
+    & TD-MPC2 \citep{hansen2024tdmpc2} & reward-driven latent model with a Q-ensemble, planned by MPPI \\
+    & DreamerV3 \citep{hafner2023dreamerv3} & RSSM with a pixel decoder and an actor-critic in imagination \\
+    \midrule
+    \multirow{3}{*}{\rotatebox{90}{\scriptsize WAM}}
+    & LeWAM \citep{fu2026lewam} & latent dynamics plus a flow-matching action policy \\
+    & VLA-JEPA \citep{sun2026vlajepa} & vision-language-action policy with a world model \\
+    & DreamZero \citep{ye2026dreamzero} & autoregressive video-action diffusion \\
+    \midrule
+    \multirow{4}{*}{\rotatebox{90}{\scriptsize representation}}
+    & I-JEPA, V-JEPA, V-JEPA 2.1 \citep{assran2023ijepa,bardes2024vjepa,assran2025vjepa2,murlabadia2026vjepa21} & masked image and video prediction \\
+    & LeJEPA, LeVJEPA \citep{balestriero2025lejepa,kuhn2026levjepa} & SIGReg without teacher or schedules \\
+    & VL-JEPA \citep{chen2026vljepa} & predicts a text answer's embedding \\
+    & DINOv2 \citep{oquab2024dinov2} & self-distillation with DINO, iBOT and KoLeo \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/library.pdf}
+  \caption{\textbf{What the shared interface buys.} (a) The 196 registered environments by simulator back-end and
+  category. (b) Implementation size of every model file, counting lines that are neither blank, comments nor
+  docstrings; layers, losses, training, rollouts and planning are shared and not counted.}
+  \label{fig:library}
+\end{figure}
+
+\paragraph{Models.} Table~\ref{tab:models} lists the 26 models. Each is one file in its family's folder, with a docstring
+that names what it predicts, its loss, the paper and the reference code it was checked against.
+Figure~\ref{fig:library}b shows that most of them need fewer than 150 lines; the largest, DreamZero and LeWAM, add a
+diffusion or flow-matching action generator.
+
+\paragraph{Shared parts.} \texttt{nn} provides ViT and CNN encoders, a causal transformer predictor with adaLN-zero
+action conditioning, flow-matching heads and a video VAE. \texttt{losses} provides SIGReg \citep{balestriero2025lejepa},
+VICReg \citep{bardes2022vicreg}, SVReg \citep{ren2026svreg}, RDMReg \citep{kuang2026lpwm}, KoLeo
+\citep{sablayrolles2019koleo}, InfoNCE \citep{oord2018infonce} and a slowness term; any module that maps latents
+$(\dots, N, D)$ to a scalar is a regularizer, and \texttt{check\_regularizer} tests that contract. \texttt{masks}
+provides block, multi-block and tube masks. \texttt{planning} provides CEM, MPPI, GRASP, gradient, hierarchical and
+receding-horizon planners and the planners of the world action models.
+
+\paragraph{Environments.} Figure~\ref{fig:library}a groups the 196 environments. Twenty-seven run in pure PyTorch on the
+GPU with no simulator: point mazes, Two-Rooms, Push-T, a reaching arm, the planning puzzles of \S\ref{sec:regularizers}
+and the mini-golf holes of \S\ref{sec:minigolf}. The others adapt MuJoCo \citep{todorov2012mujoco}, DM Control
+\citep{tassa2018dmc}, OGBench \citep{park2025ogbench}, ManiSkill \citep{tao2024maniskill3}, Meta-World
+\citep{yu2019metaworld}, MyoSuite \citep{caggiano2022myosuite}, RoboCasa \citep{nasiriany2024robocasa}, OCBench, Isaac
+Lab and Newton to the same contract. The tests for each optional back-end skip when it is not installed.
+
+\paragraph{Metrics.} \texttt{metrics} provides linear, kNN and attentive probes, RankMe \citep{garrido2023rankme},
+LiDAR \citep{thilak2024lidar}, effective dimension, multi-step prediction error, calibration scores such as CRPS
+\citep{gneiting2007crps}, and \emph{distance fidelity}: the Spearman correlation between a model's planning cost and the
+true shortest-path distance to the goal.
+
+\section{Benchmark}
+\label{sec:benchmark}
+
+\subsection{Protocol}
+The comparisons below use PLDM's Two-Rooms task \citep{sobal2025pldm}: a point agent in two rooms joined by a door, seen
+as $64\times64$ images. A policy gets 60 steps to reach a goal image that lies in the \emph{same room} (short tasks) or
+in the \emph{other room} (long tasks, through the door). Every model trains on the same 1{,}024 episodes of 65 steps
+from a wandering policy that keeps its previous action with probability 0.8, without rewards or expert data. Success
+means coming within 0.1 of the goal at any step, as in the LeWM and PLDM protocols, and is reported with its 95\% Wilson
+interval \citep{wilson1927interval}. Random actions give the floor. Models are small (predictors of 4 blocks of width
+128 to 512) and train for 5 epochs on one GPU, so the results compare methods at a fixed small budget, not at the
+papers' scale.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/two_rooms.pdf}
+  \caption{\textbf{Main benchmark on Two-Rooms}, 32 tasks of each kind, each model with its own recipe and planner. The
+  grey band marks the random-action floor. Planning time is per environment step, on a logarithmic scale.}
+  \label{fig:two_rooms}
+\end{figure}
+
+\subsection{Main benchmark}
+Figure~\ref{fig:two_rooms} compares five models, each with its own recipe and planner. In the same room every world
+model but TD-MPC2 beats random actions, which reach a nearby goal by chance 56\% of the time. Through the door PLDM is
+far ahead (88\% against 44\% for the next model): its open-loop multi-step objective learns where the wall stops the
+agent, and planning with it costs 23\,ms a step. The frozen web encoders, DINO-WM and V-JEPA 2-AC, plan well nearby but
+less well across the wall, and their larger latents make planning 15 to 35 times slower than LeWM. TD-MPC2 is designed
+to learn online; trained offline on hindsight goals \citep{andrychowicz2017her} for 5 epochs, its value function does
+not learn to reach them, so it is listed for completeness rather than as a measure of the method.
+
+\subsection{Controlled comparisons}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/comparisons.pdf}
+  \caption{\textbf{Controlled comparisons on Two-Rooms}, one factor changed at a time. (a) Three planners on one LeWM,
+  same-room tasks with 40 steps (bands: 95\% intervals). (b) A point forecast against two stochastic predictors with
+  the same encoder, predictor size and planner (64 tasks per kind). (c) Flat against hierarchical planning.}
+  \label{fig:comparisons}
+\end{figure}
+
+\paragraph{Planners.} With the model fixed (Figure~\ref{fig:comparisons}a), MPPI, which weights every sample by its
+cost, beats CEM, which keeps a top set, at every horizon, and reaches 98\% at horizon 8. GRASP succeeds only on goals a
+step or two away with its default step sizes, set for the authors' larger LeWM; in the regime of its paper (Push-T,
+horizon 15, open loop) it holds up where CEM drops, so the right planner depends on the horizon and on replanning.
+
+\paragraph{Point forecasts and samples.} Flow-JEPA nearly triples LeWM's success through the door (64\% against 23\%,
+Figure~\ref{fig:comparisons}b) at three times the planning time. It is also the only one trained to predict eight
+steps at once, so part of the gain may come from that objective. Variational JEPA does no better than random actions
+across the wall.
+
+\paragraph{Hierarchy.} H-JEPA, whose two levels train end to end, more than doubles flat LeWM on long tasks (67\% against
+28\%, Figure~\ref{fig:comparisons}c) at a third of its planning time. HWM, whose upper level learns on a frozen latent,
+trails flat planning at this budget; the appendix ablation recovers part of the gap (22\% to 45\%).
+
+
+\paragraph{Encoders.} Table~\ref{tab:frozen} in the appendix holds the predictor recipe fixed and changes the encoder. The video encoder
+V-JEPA 2.1 crosses the wall most often, at 24 times the planning cost of the small encoders. A small ViT pre-trained
+with LeJEPA on the task's own frames matches the web-scale DINOv2 at a tenth of its size. Training the encoder end to
+end with the dynamics costs accuracy nearby but not on long tasks.
+
+\begin{table}[t]
+  \centering
+  \caption{\textbf{What predicts planning?} Rank correlation between each measure, computed on held-out frames, and
+  planning success, over eight models. $p$-values are exact permutation tests over the $8!$ orderings; the Bonferroni
+  threshold for nine tests is 0.0056.}
+  \label{tab:predictors}
+  \small
+  \begin{tabular}{@{}l r r r r@{}}
+    \toprule
+    measure & Spearman $\rho$ & $p$ & Kendall $\tau$ & $p$ \\
+    \midrule
+    position $R^2$ (linear probe) & $+0.63$ & 0.10 & $+0.47$ & 0.14 \\
+    room accuracy (linear / kNN) & $+0.17$ / $-0.01$ & 0.69 / 0.99 & $+0.15$ / $-0.04$ & 0.70 / 0.98 \\
+    $8\times8$ cell (attentive probe) & $-0.18$ & 0.67 & $-0.25$ & 0.47 \\
+    RankMe \citep{garrido2023rankme} & $-0.17$ & 0.69 & $-0.04$ & 1.00 \\
+    LiDAR \citep{thilak2024lidar} & $-0.51$ & 0.20 & $-0.25$ & 0.47 \\
+    prediction error, 1 / 8 steps & $+0.22$ / $+0.11$ & 0.61 / 0.81 & $+0.25$ / $+0.11$ & 0.47 / 0.81 \\
+    distance fidelity & \best{$+0.75$} & 0.038 & \best{$+0.62$} & 0.042 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{What predicts planning success?}
+Because every model in \lib{} exposes the same encoder, we can ask whether representation probes predict planning.
+Table~\ref{tab:predictors} correlates nine measures with
+success over the five benchmark models and three further JEPAs. None survives correction for multiple tests. The probes
+saturate ($R^2 \geq 0.978$ and room accuracy $\geq 99.6\%$ for every model but TD-MPC2), RankMe mostly tracks latent
+size, and LiDAR leans the wrong way. The most accurate predictor, LeWM, plans at 50\% while PLDM, ten times worse at
+prediction, plans at 94\%. Only distance fidelity comes close, and \S\ref{sec:regularizers} tests it on more tasks.
+
+\subsection{Reproduction}
+\label{sec:reproduction}
+
+\begin{table}[t]
+  \centering
+  \caption{\textbf{Reproductions} on the papers' own tasks and protocols. Every \lib{} number comes from an executed
+  notebook or from evaluating a released checkpoint.}
+  \label{tab:reproduction}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabularx}{\textwidth}{@{}l X X@{}}
+    \toprule
+    model & paper & \lib{} \\
+    \midrule
+    LeWM & Push-T, goal 25 steps ahead: 96.0 $\pm$ 2.8\% & checkpoint trained by \lib{} on the released data, reference
+      pymunk Push-T, 500 tasks: \best{83.8\%}; the authors' checkpoint, same evaluation: 84.2\% \\
+    DINO-WM & Push-T: 92.0 $\pm$ 1.6\% (LeWM protocol), 90\% (own) & checkpoint, 50 tasks: \best{94.0\%}; notebook: 92\%\ci{81}{97} \\
+    PLDM & Two-Rooms: 97.8 $\pm$ 0.7\% & notebook, Two-Rooms: \best{100\%}\ci{89}{100}, with CEM and one predictor
+      instead of MPPI and an ensemble \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Table~\ref{tab:reproduction} checks three models on their papers' tasks. DINO-WM and PLDM match. LeWM trained by \lib{}
+reaches 83.8\% on Push-T, within half a point of the authors' own checkpoint evaluated with the same released code
+(84.2\%); both fall short of the 96\% in the paper, which averages three training seeds over 50 tasks. The other models
+are illustrated at small scale on library environments; the appendix lists each against its paper's headline and says
+what the comparison does and does not show.
+
+\section{Case studies}
+\label{sec:cases}
+
+Each study is a directory in \texttt{experiments/} with a script that trains, probes and plans one configuration, an
+aggregation script and the raw per-seed CSV files. Both use \texttt{RegJEPA}, an end-to-end JEPA world model with no EMA target and no stop-gradient: a 4-layer ViT
+encoder to a 128-dimensional latent and a 4-layer causal predictor with adaLN-zero action conditioning and three frames
+of context. Each model trains in about 10 minutes on one NVIDIA GB10.
+
+\subsection{Which anti-collapse regularizer lets a JEPA plan?}
+\label{sec:regularizers}
+
+Without a target network, one term keeps an end-to-end JEPA's latent from collapsing. We swapped that term, and
+nothing else, across SIGReg \citep{balestriero2025lejepa}, VICReg \citep{bardes2022vicreg}, SVReg and Slow SVReg
+\citep{ren2026svreg}, and planned with CEM on 13 tasks: D4RL's U-maze and Medium maze \citep{fu2020d4rl}, Two-Rooms,
+and five planning puzzles that ship with the library (maze, key-door, Sokoban, ice and checkpoints), each seen from
+above and in first person. Each (task, regularizer) cell has 3 seeds and 32 easy and 32 hard goals per seed. Hard goals
+require going around walls or, for the puzzles, solving the whole puzzle (10 to 110 moves); easy goals are 1 to 2 cells
+away or 2 to 6 moves from a solution. Full settings are in the appendix.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/regularizers.pdf}
+  \caption{\textbf{Swapping the regularizer.} (a) Planning success on hard goals in the point mazes and on easy goals in
+  the puzzles, pooled over 3 seeds; the best regularizer per task is in bold. No regularizer solves any puzzle from its
+  start. (b) Distance fidelity against hard-goal success in the three point mazes (one point per task and regularizer).}
+  \label{fig:regularizers}
+\end{figure}
+
+\paragraph{Results.} Figure~\ref{fig:regularizers}a shows a reversal. In the point mazes, Slow SVReg is the only
+regularizer that plans to far goals (41\%, 46\% and 55\%); no other regularizer reaches 8\% in the two mazes. In the
+puzzles the order flips: on easy goals SIGReg is best in both views, reaching 100\% in the top-view maze, 74\% in
+key-door and 92\% in checkpoints, against 47\%, 31\% and 19\% for random actions, while Slow SVReg stays at or below
+random on every top-view puzzle. No method solves a puzzle from its start: CEM with horizon 8 does not plan 10 to 110
+discrete moves ahead. VICReg collapses to one or two effective dimensions on every puzzle at the shared weight.
+
+\paragraph{What predicts planning.} In the point mazes, planning follows the latent's geometry
+(Figure~\ref{fig:regularizers}b): over the 12 point-maze cells, distance fidelity has a Spearman correlation of 0.66
+with hard-goal success, and Slow SVReg's fidelity is 0.81 to 0.82 in the mazes against 0.19 to 0.27 for SIGReg. The
+puzzles break the rule. Over the 40 puzzle cells, the rank correlation with easy-goal success is 0.10 for distance
+fidelity and 0.08 for a position probe; the effective dimension of the latent tracks it best (0.44), and SIGReg keeps 10
+to 25 dimensions on every puzzle. In first person, context matters: 73\% of maze views are pixel-identical to another cell's, and planning from three
+frames instead of one lifts SIGReg's easy maze success from 16\% to 69\%.
+
+\subsection{Latent planning in mini-golf}
+\label{sec:minigolf}
+
+
+The library's mini-golf environment (13 holes, Figure~\ref{fig:holes} in the appendix) has one action per shot, a direction and a power
+$(d_x, d_y)$, and simulates rails, posts, slopes, sand and water; the model sees the ball at rest, one frame per shot.
+Holes fall into three tiers by how often random shots hole out, with budgets of 4, 6 and 8 shots. For each hole we
+trained \texttt{RegJEPA} with SIGReg and with Slow SVReg (the two best regularizers above, 3 seeds each) on 8{,}192
+sequences of 9 random shots. CEM plans 2 shots ahead with 512 samples and replans after every shot, with the latent
+distance to an image of the ball in the cup as its cost; each hole and seed is played 32 times from the tee. As
+references, the same CEM plans through the true simulator, scoring either the path length around rails and water or the
+SIGReg model's latent cost.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/minigolf.pdf}
+  \caption{\textbf{Mini-golf.} (a) Share of trials holed within the shot budget, by tier, with 95\% Wilson intervals
+  (384 to 480 trials per tier for each model). (b) The trained models replayed on the easy holes with one change at a
+  time (384 trials per point); the dashed line is SIGReg as run. (c) Planning with the three seeds of a hole as an
+  ensemble, without retraining: open markers are one model in the same rerun, filled markers the ensemble.}
+  \label{fig:minigolf}
+\end{figure}
+
+\paragraph{The model plays well, and the tiers run backwards.} With SIGReg the model holes 80\% of trials over the 13
+holes and 97\% on the hard tier, against 14\% and 9\% for random shots (Figure~\ref{fig:minigolf}a); on the hard tier it
+matches planning through the simulator with the path cost (98\%). Yet it holes only 51\% on the easy tier, where its
+misses are near misses: on the straight lane its closest approach averages 6\% of the tee's distance to the cup.
+
+\paragraph{The planner exploits the model.} Replaying the trained models with one change at a time
+(Figure~\ref{fig:minigolf}b) locates the loss. A larger shot budget helps a little (51\% to 61\%), but planning one shot
+ahead helps more (72\%), and every change that leans harder on imagination hurts: three shots ahead (38\%), four times as
+many samples (41\%), or a cost on the last imagined shot only (4\%). Two shots ahead, the search finds shots whose second
+step the model predicts badly, and more search finds more of them. The goal is not misplaced: the cost map's minimum lies
+in the cup for 85\% of the 78 models.
+
+\paragraph{Ensembles counter it without retraining.} Ensembles are the standard defence against exploited model error
+\citep{chua2018pets,lakshminarayanan2017ensembles}, and we had three seeds per hole: each seed scores a candidate in its own latent space, normalized by its
+cost at the current frame, and the plan's cost is the mean. Planning two shots ahead with the ensemble is the one change
+that raises every tier for both regularizers (Figure~\ref{fig:minigolf}c): SIGReg from 79\% to 85\% and Slow SVReg from
+77\% to 88\% over the 13 holes, at three times the planning compute.
+
+\section{Conclusion and limitations}
+\label{sec:conclusion}
+
+\lib{} puts latent world models, planners and environments on one interface, so a new model is a short file that can
+be compared with the others on equal terms. The comparisons already qualify common assumptions: better probes and
+prediction do not mean better planning, the regularizer that plans best to far goals plans worst on short puzzles, and a
+planner can lose by exploiting a good model, which a seed ensemble partly fixes. Code, notebooks, experiments and
+checkpoints are released under the Apache 2.0 license.
+
+\paragraph{Limitations.} The benchmark compares methods at a small, fixed budget ($64\times64$ pixels, four-block predictors, five epochs, tens
+of tasks per condition, intervals of $\pm 15$ to $\pm 20$ points), and rankings can change at the papers' scale; LeWM
+still falls short of its published Push-T number, as does the authors' checkpoint. The case studies use one weight and
+learning rate per method for all tasks. The controlled comparisons use navigation; the manipulation and locomotion
+environments are not yet part of one. Models from papers without released code may differ from the authors' own.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\newpage
+\appendix
+
+\section{Experimental details}
+\label{app:details}
+
+\begin{table}[H]
+  \centering
+  \caption{\textbf{Setup of the regularizer study} (\S\ref{sec:regularizers}). Only the regularizer changes between
+  methods.}
+  \label{tab:reg_setup}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X@{}}
+    \toprule
+    model & 4-layer ViT (patch 8) to a 128-d latent; 4-layer causal predictor, adaLN-zero on actions, 3-frame context;
+      no EMA, no stop-gradient \\
+    loss & $\lVert \hat z_{t+1} - z_{t+1} \rVert^2 + \lambda \mathcal{R}(z)$ \\
+    SIGReg & Epps--Pulley test on 1{,}024 projections, per frame, after a BatchNorm projector; $\lambda = 0.05$ \\
+    VICReg & variance hinge plus $0.04\times$ covariance; $\lambda = 10$ \\
+    SVReg & $\mathbb{E}_u \max(0, 1 - \operatorname{std}(z^\top u))^2$ over 1{,}024 directions; $\lambda = 10$ \\
+    Slow SVReg & SVReg plus slowness on $1/8$ of the channels ($\beta = 1/\lambda$) and a gated residual predictor (gate
+      0.1) \\
+    data & 1{,}024 episodes of 65 steps of $64\times64$ frames, sticky random actions ($p=0.8$); puzzle episodes start
+      from random valid states of the hard map \\
+    training & 5 epochs, 4-frame windows, batch 128, AdamW at $5\times10^{-4}$, weight decay $10^{-3}$, clipping at 1;
+      3 seeds \\
+    planning & CEM, horizon 8, 128 samples, 16 elites, 5 iterations, replanning every step from the last 3 frames and
+      the 2 actions between them; a goal counts in any heading; 60 steps (100 on Medium), puzzles 40 (easy) and 240
+      (hard) \\
+    distance fidelity & Spearman correlation between the planning cost and the shortest path over 2{,}000 held-out
+      states; for puzzles, the exact number of moves \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{\textbf{Mini-golf: replanning the easy holes with one change at a time}, 384 trials per cell (4 holes
+  $\times$ 3 seeds $\times$ 32 trials).}
+  \label{tab:golf_easy}
+  \small
+  \begin{tabular}{@{}l c c@{}}
+    \toprule
+    change & SIGReg & Slow SVReg \\
+    \midrule
+    none (2 shots ahead, 4-shot budget) & 51\% & 74\% \\
+    8 shots instead of 4 & 61\% & \best{88\%} \\
+    plan 1 shot ahead & \best{72\%} & 85\% \\
+    plan 3 shots ahead & 38\% & 64\% \\
+    $4\times$ the samples (2{,}048) & 41\% & 78\% \\
+    score only the last imagined shot & 4\% & 29\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{\textbf{Mini-golf: planners over all 13 holes}, by tier (96 trials per hole for each planner).}
+  \label{tab:golf_fixes}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}l cccc cccc@{}}
+    \toprule
+    & \multicolumn{4}{c}{SIGReg} & \multicolumn{4}{c}{Slow SVReg} \\
+    \cmidrule(lr){2-5}\cmidrule(l){6-9}
+    planner & easy & med. & hard & all & easy & med. & hard & all \\
+    \midrule
+    one model, 2 shots ahead & 51 & 83 & 98 & 79 & 74 & 81 & 77 & 77 \\
+    one model, 1 shot ahead & 72 & 83 & 92 & 83 & 85 & 73 & 83 & 81 \\
+    one model, second shot at half weight & 59 & 87 & 94 & 81 & 79 & 78 & 73 & 76 \\
+    3 seeds, 2 shots ahead & 63 & 88 & \best{99} & 85 & 85 & \best{88} & \best{90} & 88 \\
+    3 seeds, 2 shots ahead, pessimistic & 64 & \best{89} & 96 & 84 & 71 & 73 & 80 & 75 \\
+    3 seeds, 1 shot ahead & \best{91} & 75 & 90 & \best{86} & \best{100} & 91 & 79 & \best{89} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Mini-golf holes}
+\label{app:holes}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/holes.pdf}
+  \caption{\textbf{The 13 mini-golf holes} at the $64\times64$ resolution the models see, ordered from easiest to
+  hardest by how often random shots hole out.}
+  \label{fig:holes}
+\end{figure}
+
+\section{Further comparisons}
+\label{app:comparisons}
+
+\begin{table}[H]
+  \centering
+  \caption{\textbf{Frozen against end-to-end encoders} on Two-Rooms (32 tasks of each kind). All frozen encoders are
+  equally good nearby; the long tasks separate them. The LeJEPA encoder is pre-trained on the task's own frames.}
+  \label{tab:frozen}
+  \small
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}l l c c r r@{}}
+    \toprule
+    encoder & predictor & same room & other room & trained / total & ms / step \\
+    \midrule
+    DINOv2 ViT-S/14, frozen & DINO-WM & \pct{91}\ci{76}{97} & \pct{25}\ci{13}{42} & 2.5M / 24.5M & 17{,}400 \\
+    V-JEPA 2.1 ViT-B, frozen & DINO-WM & \pct{91}\ci{76}{97} & \best{\pct{56}}\ci{39}{72} & 4.8M / 91.7M & 29{,}400 \\
+    LeJEPA ViT, frozen & LeWM & \pct{91}\ci{76}{97} & \pct{22}\ci{11}{39} & 1.5M / 2.3M & 1{,}230 \\
+    LeWM ViT, end to end & LeWM & \pct{69}\ci{51}{82} & \pct{38}\ci{23}{55} & 2.3M / 2.3M & 1{,}230 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{\textbf{HWM ablation} on 64 other-room tasks (6 epochs): the high-level loss and a shrinking high-level
+  horizon, against flat CEM with horizon 20 on the same model (61\%\ci{49}{72}).}
+  \label{tab:hwm}
+  \small
+  \begin{tabular}{@{}l c c@{}}
+    \toprule
+    high-level loss & fixed $H=5$ & shrinking horizon \\
+    \midrule
+    teacher forcing & 22\%\ci{14}{33} & 38\%\ci{27}{50} \\
+    rollout only & 23\%\ci{15}{35} & 27\%\ci{17}{38} \\
+    rollout only, 6-step windows & 16\%\ci{9}{26} & 30\%\ci{20}{42} \\
+    both & 31\%\ci{21}{43} & \best{45\%}\ci{34}{57} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{\textbf{Robustness.} The main benchmark's models, trained on clean frames and evaluated with three drifting
+  discs in every image (distractors) or with the floor tinted a color absent from training (background), 24 tasks of
+  each kind per condition.}
+  \label{tab:robustness}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}l ccc ccc@{}}
+    \toprule
+    & \multicolumn{3}{c}{same room} & \multicolumn{3}{c}{other room} \\
+    \cmidrule(lr){2-4}\cmidrule(l){5-7}
+    model & clean & distractors & background & clean & distractors & background \\
+    \midrule
+    PLDM & \best{100} & \best{100} & \best{100} & \best{75} & \best{75} & \best{79} \\
+    DINO-WM & 88 & 83 & 62 & 29 & 21 & 29 \\
+    V-JEPA 2-AC & 83 & 75 & 54 & 29 & 33 & 29 \\
+    LeWM & 62 & 79 & 46 & 29 & 29 & 0 \\
+    TD-MPC2 & 4 & 4 & 4 & 0 & 0 & 0 \\
+    random actions & 62 & 62 & 62 & 0 & 0 & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{\textbf{Model notebooks}, each with its own recipe, on goals across the wall; the settings differ by notebook,
+  so this is not a controlled comparison.}
+  \label{tab:notebooks}
+  \small
+  \begin{tabular}{@{}l l c c@{}}
+    \toprule
+    model & planner & success & random \\
+    \midrule
+    PLDM & CEM, 20 steps, path cost & \best{100\%}\ci{89}{100} & 28\% \\
+    TD-JEPA & zero-shot policy, no planner & \best{98\%}\ci{92}{100} & 3\% \\
+    H-JEPA & hierarchical, gradient (flat: 91\%) & \best{97\%}\ci{84}{99} & 22\% \\
+    AdaJEPA & CEM, one adaptation step per replan (frozen: 44\%) & 69\%\ci{51}{82} & 9\% \\
+    Flow-JEPA & CEM on sampled futures & 66\%\ci{48}{80} & 12\% \\
+    Variational JEPA & CEM on the mean (on samples: 12\%) & 47\%\ci{31}{64} & 3\% \\
+    DreamerV3 & actor on hindsight goals (CEM: 16\%) & 41\%\ci{26}{58} & 3\% \\
+    LpWM & CEM, 5 steps & 38\%\ci{23}{55} & 9\% \\
+    HWM & hierarchical CEM (flat: 72\%) & 22\%\ci{11}{39} & 16\% \\
+    CF-JEPA & CEM on the controllable part, 3 discs (LeWM: 44\%) & 16\%\ci{9}{26} & 5\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Reproducing this paper}
+\label{app:reproduce}
+
+The data figures are built from the repository's results by \texttt{paper/scripts/figures.py}; the architecture diagram
+is TikZ in \texttt{paper/figures/architecture.tex}. The benchmark tables come from the notebooks in
+\texttt{examples/comparisons}, and the case studies from \texttt{experiments/regularizers} and
+\texttt{experiments/minigolf}, each with a \texttt{README} that lists the commands that produce its tables:
+\begin{lstlisting}[style=tw, language=bash]
+uv run --with matplotlib python paper/scripts/figures.py
+cd paper && latexmk -pdf main.tex
+\end{lstlisting}
+
+\end{document}

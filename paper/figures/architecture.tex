@@ -1,0 +1,84 @@
+\begin{tikzpicture}[
+    font=\footnotesize,
+    >={Stealth[length=4.2pt,width=3.4pt]},
+    flow/.style={->, draw=ink, line width=0.6pt},
+    soft/.style={->, draw=ink!55, line width=0.55pt, dash pattern=on 2pt off 1.6pt},
+    panel/.style={draw=#1!85!black, fill=#1!14, rounded corners=4pt, line width=0.6pt},
+    block/.style={draw=#1!80!black, fill=white, rounded corners=2.5pt, line width=0.6pt,
+                  minimum height=7.6mm, align=center, inner sep=2.5pt},
+    latent/.style={circle, draw=ink, fill=white, line width=0.6pt, minimum size=7mm, inner sep=0pt},
+    chip/.style={draw=s2gray!90!black, fill=s2gray!16, rounded corners=2pt, line width=0.45pt,
+                 minimum height=4.8mm, inner sep=2.6pt, font=\scriptsize},
+    head/.style={font=\footnotesize\bfseries, text=ink, anchor=north west, inner sep=0pt},
+    sub/.style={font=\scriptsize, text=ink!72, inner sep=0pt},
+    tag/.style={font=\scriptsize, text=ink, inner sep=1.5pt},
+  ]
+
+  \def\top{1.35}
+  \def\bot{-1.65}
+
+  % ---------------------------------------------------------------- panels
+  \draw[panel=s2blue]  (0.0, \bot) rectangle (3.0, \top);
+  \draw[panel=s2green] (3.45, \bot) rectangle (9.65, \top);
+  \draw[panel=s2pink]  (10.1, \bot) rectangle (13.3, \top);
+
+  \node[head] at (0.15, \top-0.13) {Data};
+  \node[head] at (3.6, \top-0.13) {\texttt{WorldModel}};
+  \node[head] at (10.25, \top-0.13) {Planner};
+
+  \node[sub, align=center] at (1.5, \bot+0.36) {pixels $(B,T,C,H,W)$\\actions $(B,T,A)$};
+  \node[sub, align=center] at (6.55, \bot+0.36) {teacher forced: $z_{:,t}$ and $a_{:,t}$ predict $z_{:,t+1}$ for every $t$\\\texttt{rollout} and \texttt{cost} are inherited};
+  \node[sub, align=center] at (11.7, \bot+0.36) {CEM, MPPI, GRASP,\\gradient, hierarchical};
+
+  % ---------------------------------------------------------------- data
+  \node[block=s2blue, minimum width=25mm] (env)  at (1.5, 0.42)  {Environments\\[-1pt]\scriptsize\texttt{BenchmarkEnv}};
+  \node[block=s2blue, minimum width=25mm] (data) at (1.5, -0.6) {Datasets\\[-1pt]\scriptsize\texttt{TrajectoryDataset}};
+
+  % ---------------------------------------------------------------- model
+  \node[block=s2green, minimum width=15mm] (enc)  at (4.75, 0.42) {encode\\[-1pt]$E_\theta$};
+  \node[latent]                            (z)    at (6.2, 0.42)  {$z_t$};
+  \node[block=s2green, minimum width=15mm] (pred) at (7.6, 0.42)  {predict\\[-1pt]$P_\phi$};
+  \node[latent]                            (zh)   at (9.0, 0.42)  {$\hat z_{t+1}$};
+  \node[tag]                               (xt)   at (4.75, -0.6) {$x_{t-h+1:t}$};
+  \node[tag]                               (act)  at (7.6, -0.6)  {$a_t$};
+
+  \draw[flow] (enc) -- (z);
+  \draw[flow] (z) -- (pred);
+  \draw[flow] (pred) -- (zh);
+  \draw[flow] (act) -- (pred);
+  \draw[flow] (xt) -- (enc);
+  \draw[flow] (data.east) -- (xt.west);
+  \draw[flow] (env) -- (data);
+
+  % ---------------------------------------------------------------- planner
+  \node[block=s2pink, minimum width=27mm] (roll) at (11.7, 0.42) {\texttt{rollout}$(z_t, a_{t:t+H})$};
+  \node[block=s2pink, minimum width=27mm] (cost) at (11.7, -0.6) {\texttt{cost}$(\hat z_{t+H}, z_g)$};
+  \draw[flow] (roll) -- (cost);
+  \draw[flow] (zh.east) -- (roll.west);
+
+  % ---------------------------------------------------------------- objective
+  \node[block=s2orange, minimum width=62mm, anchor=south] (loss) at (6.55, \top+0.42)
+       {$\mathcal{L} = \lVert \hat z_{t+1} - z_{t+1} \rVert^2 + \lambda\,\mathcal{R}(z),
+         \quad \mathcal{R}\in\{\text{SIGReg}, \text{VICReg}, \text{SVReg}, \text{KoLeo}, \dots\}$};
+  \node[head, anchor=south west] at ([yshift=1.3mm]loss.north west) {Objective};
+  \node[sub, anchor=south east] at ([yshift=1.3mm]loss.north east)
+       {\texttt{forward} $\to$ \{\texttt{loss}, \texttt{*\_loss}\}, trained by \texttt{utils.fit}};
+  \draw[soft] (loss.south -| enc) -- (enc.north);
+  \draw[soft] (loss.south -| zh) -- (zh.north);
+
+  % ---------------------------------------------------------------- loop
+  \draw[flow, draw=s2pink!65!black] (11.7, \bot) -- (11.7, \bot-0.42) -- (1.5, \bot-0.42)
+       node[pos=0.5, fill=white, tag] {actions $a_{t:t+H}$ of shape $(B,H,A)$, executed and replanned}
+       -- (1.5, \bot);
+
+  % ---------------------------------------------------------------- shared parts
+  \node[sub, anchor=west] (shared) at (0.0, \bot-1.0) {shared parts};
+  \node[chip, anchor=west] (c1) at ($(shared.east)+(2.2mm,0)$) {\texttt{nn}: ViT, CNN, predictors};
+  \node[chip, anchor=west] (c2) at ($(c1.east)+(1.5mm,0)$) {\texttt{losses}};
+  \node[chip, anchor=west] (c3) at ($(c2.east)+(1.5mm,0)$) {\texttt{masks}};
+  \node[chip, anchor=west] (c4) at ($(c3.east)+(1.5mm,0)$) {\texttt{utils.fit}};
+  \node[chip, anchor=west] (c5) at ($(c4.east)+(1.5mm,0)$) {\texttt{metrics}: probes, fidelity};
+  \node[chip, anchor=west] (c6) at ($(c5.east)+(1.5mm,0)$) {\texttt{evaluation}};
+  \node[chip, anchor=west] (c7) at ($(c6.east)+(1.5mm,0)$) {\texttt{hub}};
+  \node[chip, anchor=west] (c8) at ($(c7.east)+(1.5mm,0)$) {\texttt{envs.registry}};
+\end{tikzpicture}
