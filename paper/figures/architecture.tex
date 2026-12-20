@@ -1,84 +1,92 @@
 \begin{tikzpicture}[
-    font=\footnotesize,
-    >={Stealth[length=4.2pt,width=3.4pt]},
-    flow/.style={->, draw=ink, line width=0.6pt},
-    soft/.style={->, draw=ink!55, line width=0.55pt, dash pattern=on 2pt off 1.6pt},
-    panel/.style={draw=#1!85!black, fill=#1!14, rounded corners=4pt, line width=0.6pt},
-    block/.style={draw=#1!80!black, fill=white, rounded corners=2.5pt, line width=0.6pt,
-                  minimum height=7.6mm, align=center, inner sep=2.5pt},
-    latent/.style={circle, draw=ink, fill=white, line width=0.6pt, minimum size=7mm, inner sep=0pt},
-    chip/.style={draw=s2gray!90!black, fill=s2gray!16, rounded corners=2pt, line width=0.45pt,
-                 minimum height=4.8mm, inner sep=2.6pt, font=\scriptsize},
-    head/.style={font=\footnotesize\bfseries, text=ink, anchor=north west, inner sep=0pt},
-    sub/.style={font=\scriptsize, text=ink!72, inner sep=0pt},
-    tag/.style={font=\scriptsize, text=ink, inner sep=1.5pt},
+    x=1cm, y=1cm,
+    font=\sffamily\sansmath\scriptsize,
+    >={Stealth[length=4pt,width=3.2pt]},
+    flow/.style={->, draw=ink, line width=0.55pt},
+    plan/.style={->, draw=s2pink!62!black, line width=0.75pt},
+    letter/.style={font=\sffamily\bfseries\normalsize, text=ink, anchor=base west, inner sep=0pt},
+    title/.style={font=\sffamily\small, text=ink, anchor=base west, inner sep=0pt},
+    note/.style={font=\sffamily\sansmath\tiny, text=ink!78, inner sep=1pt},
+    lead/.style={draw=ink!60, line width=0.35pt},
+    frame/.style={draw=ink!70, line width=0.4pt, inner sep=0pt},
+    chip/.style={draw=ink!22, fill=ink!4, rounded corners=1.6pt, line width=0.35pt, inner xsep=2.6pt,
+                 inner ysep=1.6pt, font=\sffamily\tiny, text=ink},
   ]
 
-  \def\top{1.35}
-  \def\bot{-1.65}
+  % ------------------------------------------------------------ panel a: world
+  \node[letter] at (0, 5.05) {a};
+  \node[title] at (0.32, 5.05) {Environment};
+  \node[anchor=south west, inner sep=0] (world) at (-0.05, 0.55)
+       {\includegraphics[width=5.0cm]{figures/hero/world.pdf}};
+  \node[note, anchor=east] (agentlab) at (0.75, 3.05) {agent};
+  \draw[lead] (agentlab.east) -- (1.05, 2.45);
+  \node[note, anchor=south] (goallab) at (4.05, 3.75) {goal};
+  \draw[lead] (goallab.south) -- (4.05, 3.45);
+  \node[note, anchor=west] (walllab) at (4.05, 1.25) {wall with a door};
+  \draw[lead] (walllab.west) -- (3.35, 1.95);
+  \node[note, anchor=north west, align=left] at (0.0, 4.55)
+       {\textcolor{s2pink!62!black}{\rule[0.45ex]{6pt}{0.9pt}}\,selected plan\\
+        \textcolor{s2pink}{\rule[0.45ex]{6pt}{0.5pt}}\,imagined rollouts};
 
-  % ---------------------------------------------------------------- panels
-  \draw[panel=s2blue]  (0.0, \bot) rectangle (3.0, \top);
-  \draw[panel=s2green] (3.45, \bot) rectangle (9.65, \top);
-  \draw[panel=s2pink]  (10.1, \bot) rectangle (13.3, \top);
+  % ------------------------------------------------------------ panel b: world model
+  \node[letter] at (5.05, 5.05) {b};
+  \node[title] at (5.37, 5.05) {World model};
 
-  \node[head] at (0.15, \top-0.13) {Data};
-  \node[head] at (3.6, \top-0.13) {\texttt{WorldModel}};
-  \node[head] at (10.25, \top-0.13) {Planner};
+  \def\bx{7.05}
+  \node[frame, anchor=center] (f2) at (\bx-0.16, 4.18) {\includegraphics[width=0.78cm]{figures/hero/obs_t2.png}};
+  \node[frame, anchor=center] (f1) at (\bx-0.08, 4.10) {\includegraphics[width=0.78cm]{figures/hero/obs_t1.png}};
+  \node[frame, anchor=center] (f0) at (\bx, 4.02) {\includegraphics[width=0.78cm]{figures/hero/obs_t.png}};
+  \node[note, anchor=west] at (\bx+0.48, 4.02) {$x_{t-h+1:t}$};
+  \node[note, anchor=west, text=ink!60] at (\bx+0.48, 3.78) {pixels};
 
-  \node[sub, align=center] at (1.5, \bot+0.36) {pixels $(B,T,C,H,W)$\\actions $(B,T,A)$};
-  \node[sub, align=center] at (6.55, \bot+0.36) {teacher forced: $z_{:,t}$ and $a_{:,t}$ predict $z_{:,t+1}$ for every $t$\\\texttt{rollout} and \texttt{cost} are inherited};
-  \node[sub, align=center] at (11.7, \bot+0.36) {CEM, MPPI, GRASP,\\gradient, hierarchical};
+  \draw[draw=s2green!80!black, fill=s2green!22, line width=0.5pt, rounded corners=1pt]
+       (\bx-0.85, 3.42) -- (\bx+0.85, 3.42) -- (\bx+0.42, 2.86) -- (\bx-0.42, 2.86) -- cycle;
+  \node at (\bx, 3.14) {encoder $E_\theta$};
+  \draw[flow] (\bx, 3.6) -- (\bx, 3.44);
 
-  % ---------------------------------------------------------------- data
-  \node[block=s2blue, minimum width=25mm] (env)  at (1.5, 0.42)  {Environments\\[-1pt]\scriptsize\texttt{BenchmarkEnv}};
-  \node[block=s2blue, minimum width=25mm] (data) at (1.5, -0.6) {Datasets\\[-1pt]\scriptsize\texttt{TrajectoryDataset}};
+  \foreach \i/\shade in {0/70, 1/35, 2/55, 3/20, 4/80, 5/45, 6/30, 7/60} {
+    \draw[draw=white, line width=0.3pt, fill=s2green!\shade!white] (\bx-0.64+\i*0.16, 2.32) rectangle ++(0.16, 0.2);
+  }
+  \node[note, anchor=west] at (\bx+0.68, 2.42) {$z_t$};
+  \draw[flow] (\bx, 2.86) -- (\bx, 2.54);
 
-  % ---------------------------------------------------------------- model
-  \node[block=s2green, minimum width=15mm] (enc)  at (4.75, 0.42) {encode\\[-1pt]$E_\theta$};
-  \node[latent]                            (z)    at (6.2, 0.42)  {$z_t$};
-  \node[block=s2green, minimum width=15mm] (pred) at (7.6, 0.42)  {predict\\[-1pt]$P_\phi$};
-  \node[latent]                            (zh)   at (9.0, 0.42)  {$\hat z_{t+1}$};
-  \node[tag]                               (xt)   at (4.75, -0.6) {$x_{t-h+1:t}$};
-  \node[tag]                               (act)  at (7.6, -0.6)  {$a_t$};
+  \node[draw=s2orange!85!black, fill=s2orange!18, rounded corners=2pt, line width=0.5pt, minimum width=1.7cm,
+        minimum height=0.52cm] (pred) at (\bx, 1.58) {predictor $P_\phi$};
+  \draw[flow] (\bx, 2.3) -- (pred.north);
+  \node[note, anchor=east] (act) at (\bx-1.15, 1.58) {$a_{t:t+H}$};
+  \draw[flow] (act.east) -- (pred.west);
+  \node[note, anchor=north, text=ink!60] at (\bx, 1.28) {unrolled for $H$ steps};
 
-  \draw[flow] (enc) -- (z);
-  \draw[flow] (z) -- (pred);
-  \draw[flow] (pred) -- (zh);
-  \draw[flow] (act) -- (pred);
-  \draw[flow] (xt) -- (enc);
-  \draw[flow] (data.east) -- (xt.west);
-  \draw[flow] (env) -- (data);
+  \node[note, align=center, text=ink] at (\bx, 0.86)
+       {$\mathcal{L}=\lVert \hat z_{t+1}-z_{t+1}\rVert^2+\lambda\,\mathcal{R}(z)$};
+  \node[note, align=center, text=ink!60] at (\bx, 0.6) {$\mathcal{R}$: SIGReg, VICReg, SVReg, \dots};
 
-  % ---------------------------------------------------------------- planner
-  \node[block=s2pink, minimum width=27mm] (roll) at (11.7, 0.42) {\texttt{rollout}$(z_t, a_{t:t+H})$};
-  \node[block=s2pink, minimum width=27mm] (cost) at (11.7, -0.6) {\texttt{cost}$(\hat z_{t+H}, z_g)$};
-  \draw[flow] (roll) -- (cost);
-  \draw[flow] (zh.east) -- (roll.west);
+  \draw[flow, rounded corners=4pt] (3.7, 4.3) -- (\bx-0.62, 4.3);
+  \node[note, anchor=south] at (5.35, 4.32) {render};
 
-  % ---------------------------------------------------------------- objective
-  \node[block=s2orange, minimum width=62mm, anchor=south] (loss) at (6.55, \top+0.42)
-       {$\mathcal{L} = \lVert \hat z_{t+1} - z_{t+1} \rVert^2 + \lambda\,\mathcal{R}(z),
-         \quad \mathcal{R}\in\{\text{SIGReg}, \text{VICReg}, \text{SVReg}, \text{KoLeo}, \dots\}$};
-  \node[head, anchor=south west] at ([yshift=1.3mm]loss.north west) {Objective};
-  \node[sub, anchor=south east] at ([yshift=1.3mm]loss.north east)
-       {\texttt{forward} $\to$ \{\texttt{loss}, \texttt{*\_loss}\}, trained by \texttt{utils.fit}};
-  \draw[soft] (loss.south -| enc) -- (enc.north);
-  \draw[soft] (loss.south -| zh) -- (zh.north);
+  % ------------------------------------------------------------ panel c: latent planning
+  \node[letter] at (9.05, 5.05) {c};
+  \node[title] at (9.37, 5.05) {Planning in latent space};
+  \node[anchor=south west, inner sep=0] (latent) at (9.0, 0.55)
+       {\includegraphics[width=5.0cm]{figures/hero/latent.pdf}};
+  \draw[plan] (pred.east) -- (9.55, 1.58)
+       node[pos=0.5, above, note, text=ink] {$\hat z_{t+1:t+H}$};
 
-  % ---------------------------------------------------------------- loop
-  \draw[flow, draw=s2pink!65!black] (11.7, \bot) -- (11.7, \bot-0.42) -- (1.5, \bot-0.42)
-       node[pos=0.5, fill=white, tag] {actions $a_{t:t+H}$ of shape $(B,H,A)$, executed and replanned}
-       -- (1.5, \bot);
+  \node[note, anchor=east] (zt) at (11.3, 4.42) {$z_t$};
+  \draw[lead] (zt.east) -- (11.58, 4.22);
+  \node[frame, anchor=center] (goalimg) at (13.45, 1.55) {\includegraphics[width=0.66cm]{figures/hero/obs_goal.png}};
+  \node[note, anchor=north] at (13.45, 1.2) {goal $x_g$};
+  \draw[flow, draw=ink!70] (goalimg.west) -- (11.85, 1.12) node[pos=0.45, above, note] {$E_\theta$};
+  \node[note, anchor=east] at (11.5, 1.22) {$z_g$};
+  \node[note, anchor=north west, align=left] at (12.45, 4.65)
+       {\textcolor{s2green!85!black}{$\bullet$}\,left room\\
+        \textcolor{s2blue!85!black}{$\bullet$}\,right room\\
+        height: distance to goal};
+  \node[note, anchor=north, align=center, text=ink] at (11.5, 4.98)
+       {$\displaystyle a^\star=\arg\min_{a_{t:t+H}}\ \mathrm{cost}(\hat z_{t+H}, z_g)$};
 
-  % ---------------------------------------------------------------- shared parts
-  \node[sub, anchor=west] (shared) at (0.0, \bot-1.0) {shared parts};
-  \node[chip, anchor=west] (c1) at ($(shared.east)+(2.2mm,0)$) {\texttt{nn}: ViT, CNN, predictors};
-  \node[chip, anchor=west] (c2) at ($(c1.east)+(1.5mm,0)$) {\texttt{losses}};
-  \node[chip, anchor=west] (c3) at ($(c2.east)+(1.5mm,0)$) {\texttt{masks}};
-  \node[chip, anchor=west] (c4) at ($(c3.east)+(1.5mm,0)$) {\texttt{utils.fit}};
-  \node[chip, anchor=west] (c5) at ($(c4.east)+(1.5mm,0)$) {\texttt{metrics}: probes, fidelity};
-  \node[chip, anchor=west] (c6) at ($(c5.east)+(1.5mm,0)$) {\texttt{evaluation}};
-  \node[chip, anchor=west] (c7) at ($(c6.east)+(1.5mm,0)$) {\texttt{hub}};
-  \node[chip, anchor=west] (c8) at ($(c7.east)+(1.5mm,0)$) {\texttt{envs.registry}};
+  % ------------------------------------------------------------ loop
+  \draw[plan, rounded corners=5pt] (11.65, 0.75) -- (11.65, 0.12) -- (1.3, 0.12) -- (1.3, 1.05);
+  \node[note, fill=white, text=ink] at (7.05, 0.12) {execute $a^\star_t$, observe $x_{t+1}$, replan};
+
 \end{tikzpicture}

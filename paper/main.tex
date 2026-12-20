@@ -17,6 +17,8 @@
 \usepackage{float}
 \usepackage{tabularx}
 \usepackage{listings}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{sansmath}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta, positioning, fit, backgrounds, calc}
 
@@ -158,10 +160,13 @@ that models, planners and tasks can be combined freely.
 \begin{figure}[t]
   \centering
   \resizebox{\textwidth}{!}{\input{figures/architecture.tex}}
-  \caption{\textbf{Architecture of \lib{}.} Data enters as pixel and action sequences. A \texttt{WorldModel} implements
-  \texttt{encode} and \texttt{predict}; \texttt{forward} returns a loss whose terms \texttt{utils.fit} logs. Planners
-  see the model only through the inherited \texttt{rollout} and \texttt{cost}, and their actions close the loop with
-  the environment. Every component in the row below is shared across models.}
+  \caption{\textbf{A world model in \lib{}, from pixels to plans.} \textbf{a},~Two-Rooms as a 3D point cloud: the
+  agent (orange) must reach the goal (green) through the door; thin lines are imagined rollouts, the thick line the
+  selected plan. \textbf{b},~A model encodes frames to $z_t$ and predicts the next latent from $z_t$ and an action.
+  \textbf{c},~Planners use only rollouts and a cost to the encoded goal $z_g$, execute one action and replan. The cloud
+  is a trained Slow SVReg latent (two principal components of 1{,}500 held-out states, \S\ref{sec:regularizers}),
+  lifted by each state's path distance to the goal, with the rollouts of \textbf{a} drawn at the latents of the states
+  they visit.}
   \label{fig:architecture}
 \end{figure}
 
@@ -210,11 +215,10 @@ of it. Optional simulators are imported inside their adapter module, so \texttt{
 MuJoCo, ManiSkill or Isaac Lab. A dataset is any PyTorch dataset of dictionaries with \texttt{pixels} and
 \texttt{actions}, or an episode tensor wrapped by \texttt{TrajectoryDataset}.
 
-\paragraph{Training, checkpoints and evaluation.} \texttt{utils.fit} trains any model, logging every output named
-\texttt{loss} or \texttt{*\_loss}, with mixed precision, gradient clipping and pluggable monitors such as TensorBoard; \texttt{utils} also provides EMA targets. A model saved with
-\texttt{hub.save\_pretrained} stores a \texttt{\{class, kwargs\}} specification of public names, so it is rebuilt from
-the library without pickled code and can be pushed to the Hugging Face Hub. \texttt{evaluation.goal\_reaching} runs a
-planner in an environment against goal images and reports success with a Wilson interval.
+\paragraph{Training, checkpoints and evaluation.} \texttt{utils.fit} trains any model and logs every output named
+\texttt{loss} or \texttt{*\_loss}. \texttt{hub.save\_pretrained} stores a \texttt{\{class, kwargs\}} specification of
+public names, so a model is rebuilt without pickled code. \texttt{evaluation.goal\_reaching} runs a planner against goal
+images and reports success with a Wilson interval.
 
 \section{What the library contains}
 \label{sec:library}
@@ -697,12 +701,14 @@ environments are not yet part of one. Models from papers without released code m
 \section{Reproducing this paper}
 \label{app:reproduce}
 
-The data figures are built from the repository's results by \texttt{paper/scripts/figures.py}; the architecture diagram
-is TikZ in \texttt{paper/figures/architecture.tex}. The benchmark tables come from the notebooks in
+The data figures are built from the repository's results by \texttt{paper/scripts/figures.py}. Figure~\ref{fig:architecture}
+is TikZ in \texttt{paper/figures/architecture.tex}, around point clouds and frames rendered by
+\texttt{paper/scripts/hero.py}. The benchmark tables come from the notebooks in
 \texttt{examples/comparisons}, and the case studies from \texttt{experiments/regularizers} and
 \texttt{experiments/minigolf}, each with a \texttt{README} that lists the commands that produce its tables:
 \begin{lstlisting}[style=tw, language=bash]
 uv run --with matplotlib python paper/scripts/figures.py
+uv run --with matplotlib python paper/scripts/hero.py
 cd paper && latexmk -pdf main.tex
 \end{lstlisting}
 
