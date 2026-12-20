@@ -143,10 +143,14 @@ object-level masking \citep{nam2026causaljepa}, controllability factorization \c
 Stable-Baselines3 \citep{raffin2021sb3}, CleanRL \citep{huang2022cleanrl} and TorchRL \citep{bou2023torchrl} did the same
 for model-free agents. Benchmarks such as D4RL \citep{fu2020d4rl}, OGBench \citep{park2025ogbench}, DM Control
 \citep{tassa2018dmc}, Meta-World \citep{yu2019metaworld}, ManiSkill3 \citep{tao2024maniskill3}, MyoSuite
-\citep{caggiano2022myosuite} and RoboCasa \citep{nasiriany2024robocasa} supply tasks and data but no world models. The
-world-model papers above each release a separate codebase. \lib{} sits between these: it adapts the benchmarks to one
-pixel-and-action contract and implements the models against it, so that models, planners and tasks can be combined
-freely.
+\citep{caggiano2022myosuite} and RoboCasa \citep{nasiriany2024robocasa} supply tasks and data but no world models.
+Most world-model papers above each release a separate codebase. The closest effort is stable-worldmodel
+\citep{maes2026stableworldmodel}, a platform for reproducible world-model research with a Lance-based data layer for
+video datasets, tested world-model baselines and planning solvers, and environments with controllable visual,
+geometric and physical factors of variation; we use its released evaluation code for the LeWM reproduction
+(\S\ref{sec:reproduction}). \lib{} is complementary: it puts many more model families on one \texttt{WorldModel}
+interface, adapts the benchmarks above to one pixel-and-action contract, and pairs them with controlled comparisons, so
+that models, planners and tasks can be combined freely.
 
 \section{Design}
 \label{sec:design}
