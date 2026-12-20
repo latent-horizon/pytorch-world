@@ -15,15 +15,15 @@
 
   % ------------------------------------------------------------ panel a: world
   \node[letter] at (0, 5.05) {a};
-  \node[title] at (0.32, 5.05) {Environment};
+  \node[title] at (0.32, 5.05) {Robot navigation};
   \node[anchor=south west, inner sep=0] (world) at (-0.05, 0.55)
        {\includegraphics[width=5.0cm]{figures/hero/world.pdf}};
-  \node[note, anchor=east] (agentlab) at (0.75, 3.05) {agent};
-  \draw[lead] (agentlab.east) -- (1.05, 2.45);
-  \node[note, anchor=south] (goallab) at (4.05, 3.75) {goal};
-  \draw[lead] (goallab.south) -- (4.05, 3.45);
-  \node[note, anchor=west] (walllab) at (4.05, 1.25) {wall with a door};
-  \draw[lead] (walllab.west) -- (3.35, 1.95);
+  \node[note, anchor=west] (agentlab) at (0.0, 3.92) {Unitree Go2};
+  \draw[lead] ([xshift=-6pt]agentlab.south) -- (1.02, 2.78);
+  \node[note, anchor=south] (goallab) at (4.25, 3.15) {goal};
+  \draw[lead] (goallab.south) -- (4.05, 2.45);
+  \node[note, anchor=west] (walllab) at (2.7, 0.58) {wall with a door};
+  \draw[lead] (walllab.west) -- (2.05, 1.8);
   \node[note, anchor=north west, align=left] at (0.0, 4.55)
        {\textcolor{s2pink!62!black}{\rule[0.45ex]{6pt}{0.9pt}}\,selected plan\\
         \textcolor{s2pink}{\rule[0.45ex]{6pt}{0.5pt}}\,imagined rollouts};
@@ -37,7 +37,7 @@
   \node[frame, anchor=center] (f1) at (\bx-0.08, 4.10) {\includegraphics[width=0.78cm]{figures/hero/obs_t1.png}};
   \node[frame, anchor=center] (f0) at (\bx, 4.02) {\includegraphics[width=0.78cm]{figures/hero/obs_t.png}};
   \node[note, anchor=west] at (\bx+0.48, 4.02) {$x_{t-h+1:t}$};
-  \node[note, anchor=west, text=ink!60] at (\bx+0.48, 3.78) {pixels};
+  \node[note, anchor=west, text=ink!60] at (\bx+0.48, 3.78) {head camera};
 
   \draw[draw=s2green!80!black, fill=s2green!22, line width=0.5pt, rounded corners=1pt]
        (\bx-0.85, 3.42) -- (\bx+0.85, 3.42) -- (\bx+0.42, 2.86) -- (\bx-0.42, 2.86) -- cycle;
@@ -62,7 +62,7 @@
   \node[note, align=center, text=ink!60] at (\bx, 0.6) {$\mathcal{R}$: SIGReg, VICReg, SVReg, \dots};
 
   \draw[flow, rounded corners=4pt] (3.7, 4.3) -- (\bx-0.62, 4.3);
-  \node[note, anchor=south] at (5.35, 4.32) {render};
+  \node[note, anchor=south] at (5.35, 4.32) {observe};
 
   % ------------------------------------------------------------ panel c: latent planning
   \node[letter] at (9.05, 5.05) {c};

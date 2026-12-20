@@ -160,13 +160,13 @@ that models, planners and tasks can be combined freely.
 \begin{figure}[t]
   \centering
   \resizebox{\textwidth}{!}{\input{figures/architecture.tex}}
-  \caption{\textbf{A world model in \lib{}, from pixels to plans.} \textbf{a},~Two-Rooms as a 3D point cloud: the
-  agent (orange) must reach the goal (green) through the door; thin lines are imagined rollouts, the thick line the
-  selected plan. \textbf{b},~A model encodes frames to $z_t$ and predicts the next latent from $z_t$ and an action.
+  \caption{\textbf{A world model in \lib{}, from pixels to plans.} \textbf{a},~A Unitree Go2 (MuJoCo Menagerie model)
+  navigating a two-room apartment, as a point cloud sampled from its meshes and the scene; thin lines are imagined
+  rollouts, the thick line the selected plan, faint robots its future poses. \textbf{b},~A
+  model encodes frames from the head camera to $z_t$ and predicts the next latent from $z_t$ and an action.
   \textbf{c},~Planners use only rollouts and a cost to the encoded goal $z_g$, execute one action and replan. The cloud
-  is a trained Slow SVReg latent (two principal components of 1{,}500 held-out states, \S\ref{sec:regularizers}),
-  lifted by each state's path distance to the goal, with the rollouts of \textbf{a} drawn at the latents of the states
-  they visit.}
+  is a trained Slow SVReg latent of Two-Rooms, whose layout \textbf{a} reproduces at robot scale (two principal
+  components of 1{,}500 held-out states, \S\ref{sec:regularizers}), lifted by path distance to the goal.}
   \label{fig:architecture}
 \end{figure}
 
@@ -517,7 +517,7 @@ checkpoints are released under the Apache 2.0 license.
 of tasks per condition, intervals of $\pm 15$ to $\pm 20$ points), and rankings can change at the papers' scale; LeWM
 still falls short of its published Push-T number, as does the authors' checkpoint. The case studies use one weight and
 learning rate per method for all tasks. The controlled comparisons use navigation; the manipulation and locomotion
-environments are not yet part of one. Models from papers without released code may differ from the authors' own.
+environments are not yet part of one.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
@@ -708,7 +708,7 @@ is TikZ in \texttt{paper/figures/architecture.tex}, around point clouds and fram
 \texttt{experiments/minigolf}, each with a \texttt{README} that lists the commands that produce its tables:
 \begin{lstlisting}[style=tw, language=bash]
 uv run --with matplotlib python paper/scripts/figures.py
-uv run --with matplotlib python paper/scripts/hero.py
+uv run --with matplotlib --with mujoco --with robot_descriptions python paper/scripts/hero.py
 cd paper && latexmk -pdf main.tex
 \end{lstlisting}
 
